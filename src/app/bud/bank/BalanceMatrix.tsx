@@ -13,14 +13,14 @@ import styles from "./bank.module.css";
 function Delta({ value }: { value: number | null }) {
  return value === null ? null : <span className={value > 0 ? styles.increase : value < 0 ? styles.decrease : styles.unchanged}>{deltaLabel(value)}</span>;
 }
-// 表の中は 残高の前に ↑↓、下に 入金「+」と出金「-」を 1 行ずつ（2026-11-30 後道さん）。グループ合計の帯は今のまま
+// 表の中は 残高の前に ↑↓、下に 入金「+」と出金「-」を 1 行ずつ（片方だけでも +0／-0 を出す。取引が無ければ ±0 の 1 行・2026-11-30 後道さん）。グループ合計の帯は今のまま
 function Arrow({ value }: { value: number | null | undefined }) {
  return value ? <span className={value > 0 ? styles.increase : styles.decrease} aria-label={value > 0 ? "増えた" : "減った"}>{deltaArrow(value)} </span> : null;
 }
 function Flow({ value }: { value: Pick<ReturnType<typeof summarize>, "delta" | "income" | "expense"> }) {
  if (value.income === null || value.expense === null) return <Delta value={value.delta} />;
  if (!value.income && !value.expense) return <span className={styles.unchanged}>±0</span>;
- return <>{value.income > 0 && <span className={styles.increase}>{flowLabel("+", value.income)}</span>}{value.expense > 0 && <span className={styles.decrease}>{flowLabel("-", value.expense)}</span>}</>;
+ return <><span className={styles.increase}>{flowLabel("+", value.income)}</span><span className={styles.decrease}>{flowLabel("-", value.expense)}</span></>;
 }
 function Amount({ value, total = false }: { value: ReturnType<typeof summarize>; total?: boolean }) {
  return <><strong>{value.balance !== null && value.income !== null && <Arrow value={value.delta} />}{value.balance === null ? value.manual && !total ? "マネーフォワードで確認" : "—" : value.balance.toLocaleString("ja-JP") + " 円"}</strong><Flow value={value} />
