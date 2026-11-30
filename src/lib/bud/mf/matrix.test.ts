@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { accountAxes, corporationName } from "./corporations";
-import { buildMatrix, deltaLabel } from "./matrix";
+import { buildMatrix, deltaArrow, deltaLabel, flowLabel } from "./matrix";
 import { visibleAccounts } from "./balances";
 import type { MfAccount, BalanceSnapshot } from "./types";
 const account = (id: string, overrides: Partial<MfAccount> = {}): MfAccount => ({mf_account_id:id,name:"みずほ銀行｜HR",kind:"bank",sort_order:0,hidden:false,visible_employee_ids:["e1"],book_sub_account_name:"",balance_mode:"auto",balance_note:"",balance:100,unjournalized_count:2,sub_account_label:"",fetched_at:"now",...overrides});
@@ -39,4 +39,11 @@ it("uses today's dated transactions for cell deltas when given (not the change s
   expect(m.cell("HR").delta).toBe(-30);
   expect(m.cell("CR").delta).toBe(0);
   expect(m.cell().delta).toBe(-30);
+});
+it("splits today's money into income and expense lines for the table", () => {
+  const m = buildMatrix([account("1"), account("2", { balance: 50 })], [], [], { "1": { delta: 200, income: 300, expense: 100 }, "2": { delta: -5, income: 0, expense: 5 } });
+  expect(m.cell("HR")).toMatchObject({ delta: 195, income: 300, expense: 105 });
+  expect(buildMatrix([account("1")]).cell().income).toBeNull();
+  expect(flowLabel("+", 300000)).toBe("+300,000"); expect(flowLabel("-", 100000)).toBe("-100,000");
+  expect(deltaArrow(1)).toBe("↑"); expect(deltaArrow(-1)).toBe("↓"); expect(deltaArrow(0)).toBe("");
 });
