@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from "vitest";
-import { LEGACY_CANCEL_REASON, orderStatus, performanceMonth, type StatusInput } from "./status";
+import { LEGACY_CANCEL_REASON, TIMETREE_AFTER_CANCEL_REASON, TIMETREE_DONE_REASON, orderStatus, performanceMonth, type StatusInput } from "./status";
 
 const date = "2026-11-01";
 const stages = [
@@ -57,4 +57,10 @@ describe("請求前キャンセル（TimeTree）", () => {
     expect(orderStatus({ cancel_reason: TIMETREE_CANCEL_REASON, timetree_label: "請求前キャンセル" })).toBe("キャンセル");
     expect(orderStatus({ cancel_reason: TIMETREE_CANCEL_REASON, paid_on: "2026-01-01" })).toBe("完了");
   });
+});
+
+test("TimeTree だけにある案件：完了（TimeTreeのみ）と請求後キャンセル", () => {
+  expect(orderStatus({ cancel_reason: TIMETREE_DONE_REASON, timetree_label: "エントリー済み" })).toBe("完了");
+  expect(orderStatus({ cancel_reason: TIMETREE_AFTER_CANCEL_REASON, timetree_label: "請求後キャンセル" })).toBe("キャンセル");
+  expect(orderStatus({ cancel_reason: TIMETREE_AFTER_CANCEL_REASON, paid_on: date })).toBe("完了");
 });

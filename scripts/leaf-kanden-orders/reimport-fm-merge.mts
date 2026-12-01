@@ -2,7 +2,7 @@
 // 使い方：npx tsx scripts/leaf-kanden-orders/reimport-fm-merge.mts <CSV>（試し・取り消し）／ <CSV> real（本番に反映）
 import { readFileSync } from "node:fs";
 import pg from "pg";
-import { convertOrder, parseOrderCsv } from "./import-fm-csv.core.ts";
+import { convertOrder, parseOrderCsv } from "./import-fm-csv.core";
 for (const l of readFileSync(".env.local","utf8").split(/\r?\n/)) { const m=l.match(/^([A-Z_]+)=(.*)$/); if(m && !process.env[m[1]]) process.env[m[1]]=m[2].replace(/^"|"$/g,""); }
 const real = process.argv[3] === "real";
 const startedAt = new Date().toISOString();

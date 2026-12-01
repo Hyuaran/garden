@@ -119,10 +119,18 @@ export async function entryPhotoScope(kanriNo: string | null, setId: string | un
   const attached = orderId ? await db.from("leaf_kanden_photo_sets").select("id")
     .eq("set_key", `entry/${orderId}`).maybeSingle() : null;
   if (attached?.error) throw attached.error;
+  // 管理番号の無い TimeTree の案件は、予定の写メのまとまりから出す（2026-12-01）
+  const timetree = orderId && !kanriNo ? await db.from("leaf_kanden_orders").select("timetree_event_id")
+    .eq("id", orderId).maybeSingle() : null;
+  if (timetree?.error) throw timetree.error;
+  const eventId = timetree?.data?.timetree_event_id as string | null | undefined;
+  const eventSets = eventId ? await db.from("leaf_kanden_photo_sets").select("id").eq("timetree_event_id", eventId) : null;
+  if (eventSets?.error) throw eventSets.error;
   return [
     kanriNo && `kanri_no.eq.${kanriNo}`,
     setId && `set_id.eq.${setId}`,
     attached?.data && `set_id.eq.${attached.data.id}`,
+    ...(eventSets?.data ?? []).map(set => `set_id.eq.${set.id}`),
   ].filter(Boolean).join(",");
 }
 
