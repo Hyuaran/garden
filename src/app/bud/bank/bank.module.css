@@ -177,3 +177,12 @@
 .trendChart { --series-1:#2a78d6; --series-2:#eb6834; --series-3:#1baf7a; --series-4:#eda100; --series-5:#e87ba4; --series-6:#008300; --series-7:#6250d6; }
 :global([data-theme="dark"]) .trendChart, :global(.dark) .trendChart { --series-1:#3987e5; --series-2:#d95926; --series-3:#199e70; --series-4:#c98500; --series-5:#d55181; --series-6:#0ca30c; --series-7:#9085e9; }
 @media (prefers-color-scheme: dark) { :global(html:not([data-theme=light])) .trendChart { --series-1:#3987e5; --series-2:#d95926; --series-3:#199e70; --series-4:#c98500; --series-5:#d55181; --series-6:#0ca30c; --series-7:#9085e9; } }
+/* グラフに乗せたときの吹き出し：名前は左・金額は右（お尻そろえ） */
+.trendTip { position:absolute; z-index:3; pointer-events:none; padding:8px 12px; border-radius:8px; background:rgba(15,23,42,.94); color:#fff; font-size:12px; line-height:1.5; white-space:nowrap; box-shadow:0 4px 14px rgba(0,0,0,.25); }
+.trendTip strong { display:block; margin-bottom:4px; }
+.trendTip table { border-collapse:collapse; font-variant-numeric:tabular-nums; }
+.trendTip th { padding:0; text-align:left; font-weight:400; }
+.trendTip td { padding:0 0 0 16px; text-align:right; }
+.trendTip td + td { min-width:1em; padding-left:3px; text-align:left; }
+.trendTip tr:first-child :is(th, td) { font-weight:700; }
+.trendTipSwatch { display:inline-block; width:9px; height:9px; margin-right:6px; border-radius:2px; vertical-align:baseline; }

@@ -26,10 +26,6 @@ function sum(values: (number | null)[]): Amount {
   };
 }
 
-function amountText({ value, partial }: Amount) {
-  return value === null ? "—" : yen(value) + (partial ? " ※" : "");
-}
-
 function Money({ amount }: { amount: Amount }) {
   return <>{amount.value === null ? "—" : <>{yen(amount.value)}{amount.partial && <sup className={styles.trendMark}>※</sup>}</>}</>;
 }
@@ -55,6 +51,7 @@ function TrendChart({ dates, labels, grouped, totals }: {
     return () => { observer.disconnect(); media?.removeEventListener("change", read); };
   }, [labels.length]);
 
+  const [tip, setTip] = useState<{ month: number; x: number; top: number; flip: boolean } | null>(null);
   const [ink, muted, grid, ...bars] = colors;
   const data: ChartData<"bar" | "line", (number | null)[]> = {
     labels: dates.map(date => date.slice(2, 7).replace("-", "/")),
@@ -88,20 +85,27 @@ function TrendChart({ dates, labels, grouped, totals }: {
           },
           plugins: {
             legend: { onClick: () => {}, labels: { color: ink, boxWidth: 12 } },
+            // 金額のお尻をそろえるため、画面の文字で小さな表を出す（canvas の吹き出しは右ぞろえができない）
             tooltip: {
-              displayColors: false,
-              callbacks: {
-                title: items => closingLabel(dates[items[0].dataIndex]) + "締め",
-                label: () => "",
-                afterBody: items => {
-                  const month = items[0].dataIndex;
-                  return [`グループ合計 ${amountText(totals[month])}`,
-                    ...labels.map((label, i) => `${label} ${amountText(grouped[i][month])}`)];
-                },
+              enabled: false,
+              external: ({ chart, tooltip }) => {
+                const month = tooltip.dataPoints?.[0]?.dataIndex;
+                if (tooltip.opacity === 0 || month === undefined) { setTip(null); return; }
+                const x = chart.canvas.offsetLeft + tooltip.caretX;
+                const flip = tooltip.caretX > chart.width / 2;
+                const top = chart.canvas.offsetTop + chart.chartArea.top;
+                setTip(t => t && t.month === month && t.x === x && t.top === top ? t : { month, x, top, flip });
               },
             },
           },
         }} />}
+      {tip && <div className={styles.trendTip} style={{ left: tip.x, top: tip.top, transform: tip.flip ? "translateX(calc(-100% - 12px))" : "translateX(12px)" }} role="status">
+        <strong>{closingLabel(dates[tip.month])}締め</strong>
+        <table><tbody>
+          <tr><th>グループ合計</th><td>{totals[tip.month].value === null ? "—" : yen(totals[tip.month].value!)}</td><td>{totals[tip.month].partial ? "※" : ""}</td></tr>
+          {labels.map((label, i) => <tr key={label}><th><span className={styles.trendTipSwatch} style={{ background: bars[i] }} />{label}</th><td>{grouped[i][tip.month].value === null ? "—" : yen(grouped[i][tip.month].value!)}</td><td>{grouped[i][tip.month].partial ? "※" : ""}</td></tr>)}
+        </tbody></table>
+      </div>}
     </div>
   </div>;
 }
