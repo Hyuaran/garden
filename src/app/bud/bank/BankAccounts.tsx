@@ -17,6 +17,8 @@ import { accountDisplayName } from "@/lib/bud/mf/corporations";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { GroupViewers, ArrivalTotals, AxisOrder, BalanceSnapshot, CardTransaction, Employee, MfAccount } from "@/lib/bud/mf/types";
 import BalanceMatrix from "./BalanceMatrix";
+import BalanceTrend from "./BalanceTrend";
+import type { MonthlyBalances } from "@/lib/bud/mf/monthly";
 import LinkAlerts from "./LinkAlerts";
 import type { LinkAlert } from "@/lib/bud/mf/link-alerts";
 import PeriodSelect from "./PeriodSelect";
@@ -87,7 +89,24 @@ function Settings({ account, employees, inherited, onSave, onClose }: { account:
 export default function BankAccounts() {
   const [linkAlerts, setLinkAlerts] = useState<LinkAlert[]>([]);
   const [snapshot, setSnapshot] = useState<Snapshot>({ accounts: [], transactions: [], employees: [], admin: false });
-  const [tab, setTab] = useUrlTab<string>("bank", key=>key==="bank"||key==="card");
+  const [tab, setTab] = useUrlTab<"bank" | "card" | "trend">("bank", key => key === "bank" || key === "card" || key === "trend");
+  const trend = tab === "trend";
+  const [monthly, setMonthly] = useState<MonthlyBalances | null>(null);
+  const [monthlyError, setMonthlyError] = useState("");
+  const [monthlyLoading, setMonthlyLoading] = useState(false);
+  const monthlyRequest = useRef<Promise<void> | null>(null);
+  const loadMonthly = useCallback((force = false) => {
+    if (!monthlyRequest.current || force) {
+      setMonthlyLoading(true);
+      setMonthlyError("");
+      monthlyRequest.current = api("/api/bud/mf-accounts/monthly")
+        .then(setMonthly)
+        .catch(e => setMonthlyError(e.message))
+        .finally(() => setMonthlyLoading(false));
+    }
+    return monthlyRequest.current;
+  }, []);
+  useEffect(() => { if (trend) void loadMonthly(); }, [trend, loadMonthly]);
   const initialSearch = useInitialSearch();
   const [period, setPeriod] = useState(() => { const value = new URLSearchParams(initialSearch).get("period"); return value && validTransactionPeriod(value) ? value : "current"; });
   const card = "";
@@ -106,7 +125,13 @@ export default function BankAccounts() {
     const data: Snapshot = await api(`/api/bud/mf-accounts?${new URLSearchParams({ period, card })}`);
     if (seq === requestSequence.current) { setSnapshot(data); current.current = data.accounts; }
   }, [period, card]);
-  useEffect(() => { setLoading(true); load().catch(e => setError(e.message)).finally(() => setLoading(false)); }, [load]);
+  const loadedView = useRef<typeof load | null>(null);
+  useEffect(() => {
+    if (trend || loadedView.current === load) return;
+    loadedView.current = load;
+    setLoading(true);
+    load().catch(e => setError(e.message)).finally(() => setLoading(false));
+  }, [trend, load]);
   const move = (id: string, target: string) => {
     if (id === target) return;
     const accounts = [...current.current];
@@ -136,18 +161,19 @@ export default function BankAccounts() {
   const cards = permitted.filter(a => a.kind === "card" && !a.hidden);
 
   return <div className={styles.pageShell}>
-    <header className={styles.header}><SystemBreadcrumb root={{ label: "Bud", href: "/bud/dashboard" }} items={[{ label: "口座残高・カード利用" }]} /><div className="garden-help-heading"><h1>口座残高・カード利用</h1><HelpButton /></div><UpdatedStampRow><UpdatedStamp label="マネーフォワード" date={times[0]} emptyText="未読み込み" busy={refreshing || loading} disabled={saveCount > 0} refreshLabel="読み直す" title="マネーフォワードに届いている分を読み直す（銀行からの取り直しは マネーフォワードの［一括更新］）" onRefresh={async () => {
+    <header className={styles.header}><SystemBreadcrumb root={{ label: "Bud", href: "/bud/dashboard" }} items={[{ label: "口座残高・カード利用" }]} /><div className="garden-help-heading"><h1>口座残高・カード利用</h1><HelpButton /></div><UpdatedStampRow>{trend ? <UpdatedStamp label="残高の推移" date={monthly?.recordedAt} emptyText="未記録" refreshLabel="読み直す" busy={monthlyLoading} onRefresh={() => loadMonthly(true)} /> : <UpdatedStamp label="マネーフォワード" date={times[0]} emptyText="未読み込み" busy={refreshing || loading} disabled={saveCount > 0} refreshLabel="読み直す" title="マネーフォワードに届いている分を読み直す（銀行からの取り直しは マネーフォワードの［一括更新］）" onRefresh={async () => {
       setRefreshing(true); setError("");
       try { await api("/api/bud/mf-accounts/refresh", { method: "POST" }); await load(); }
       catch(e) { setError(e instanceof Error ? e.message : "読み込めませんでした"); }
       finally { setRefreshing(false); }
-    }} ><span className={styles.mfRetrieve}><a href="https://accounting.moneyforward.com/accounts" target="_blank" rel="noopener noreferrer">マネーフォワードで再取得<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M14 3h7v7M21 3 10 14M10 3H3v18h18v-7" /></svg></a><span role="tooltip">マネーフォワードの画面を開きます。［一括更新］で銀行から取り直したあと、↻ で Garden に読み込みます</span></span></UpdatedStamp></UpdatedStampRow></header>
-    <div className={styles.tabToolbar}><SystemTabs sortUnavailableReason="並べ替えは管理者だけが使えます" aria-label="表示内容" actions={snapshot.admin ? <><TabActionButton icon="sort" label={reordering ? "並び替えを終える" : "並び替え"} pressed={reordering} disabled={refreshing} onClick={() => setReordering(!reordering)} /><TabActionButton icon="settings" label={settings ? "設定を終える" : "設定"} pressed={settings} disabled={refreshing} onClick={() => { setSettings(!settings); setSelected(null); }} /></> : undefined}>{[["bank","口座残高"],["card","カード利用"]].map(([value,label]) => <button role="tab" id={`tab-${value}`} aria-controls={`panel-${value}`} key={value} aria-selected={tab === value} onClick={() => { setTab(value); setSelected(null); }}>{label}</button>)}</SystemTabs>
-      <small role="status">{saveCount > 0 ? "並び順を保存中…" : loading ? "読み込み中…" : ""}</small>
+    }} ><span className={styles.mfRetrieve}><a href="https://accounting.moneyforward.com/accounts" target="_blank" rel="noopener noreferrer">マネーフォワードで再取得<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M14 3h7v7M21 3 10 14M10 3H3v18h18v-7" /></svg></a><span role="tooltip">マネーフォワードの画面を開きます。［一括更新］で銀行から取り直したあと、↻ で Garden に読み込みます</span></span></UpdatedStamp>}</UpdatedStampRow></header>
+    <div className={styles.tabToolbar}><SystemTabs pageActions={!trend} sortUnavailableReason="並べ替えは管理者だけが使えます" aria-label="表示内容" actions={!trend && snapshot.admin ? <><TabActionButton icon="sort" label={reordering ? "並び替えを終える" : "並び替え"} pressed={reordering} disabled={refreshing} onClick={() => setReordering(!reordering)} /><TabActionButton icon="settings" label={settings ? "設定を終える" : "設定"} pressed={settings} disabled={refreshing} onClick={() => { setSettings(!settings); setSelected(null); }} /></> : undefined}>{([["trend","残高の推移"],["bank","口座残高"],["card","カード利用"]] as const).map(([value,label]) => <button role="tab" id={`tab-${value}`} aria-controls={`panel-${value}`} key={value} aria-selected={tab === value} onClick={() => { setTab(value); setSelected(null); }}>{label}</button>)}</SystemTabs>
+      <small role="status">{saveCount > 0 ? "並び順を保存中…" : (trend ? monthlyLoading : loading) ? "読み込み中…" : ""}</small>
     </div>
-    {error && <p role="alert" className={styles.error}>{error}</p>}
-    {selectedAccount && settings && snapshot.admin && <Settings key={selectedAccount.mf_account_id} account={selectedAccount} inherited={snapshot.groupViewers?.find(g => g.kind === selectedAccount.kind)?.employee_ids ?? []} employees={snapshot.employees} onSave={load} onClose={() => setSelected(null)} />}
+    {(trend ? monthlyError : error) && <p role="alert" className={styles.error}>{trend ? monthlyError : error}</p>}
+    {!trend && selectedAccount && settings && snapshot.admin && <Settings key={selectedAccount.mf_account_id} account={selectedAccount} inherited={snapshot.groupViewers?.find(g => g.kind === selectedAccount.kind)?.employee_ids ?? []} employees={snapshot.employees} onSave={load} onClose={() => setSelected(null)} />}
     <section role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
+      {trend ? ((!monthlyError || monthly) && <BalanceTrend data={monthly} />) : <>
       {settings && snapshot.admin && <article className={styles.account}><h2>{tab === "bank" ? "銀行すべての閲覧権限" : "カードすべての閲覧権限"}<TabActionButton icon="settings" label={tab === "bank" ? "銀行すべての閲覧権限の設定" : "カードすべての閲覧権限の設定"} onClick={() => setSelected("group")} /></h2>{selected === "group" && <GroupSettings key={tab} kind={tab as "bank" | "card"} viewers={snapshot.groupViewers?.find(g => g.kind === tab)?.employee_ids ?? []} employees={snapshot.employees} onSave={load} onClose={() => setSelected(null)} />}</article>}
       {!settings && tab === "bank" && <LinkAlerts accounts={permitted} onChange={setLinkAlerts} />}
       {loading && snapshot.accounts.length === 0 && tab === "bank" ? <><div className={styles.total}><span>グループ合計</span><strong>—</strong></div><BudTableLoading headers={tab === "bank" ? ["法人", "銀行", "合計"] : ["カード", "利用金額", "件数"]} rows={Object.keys(corporations).length + (tab === "bank" ? 1 : 0)} rowHeight={64} tableClassName={styles.matrix} /></> : null}
@@ -161,6 +187,7 @@ export default function BankAccounts() {
       </article>)}</div>}
       {!loading && shown.length === 0 && <p>表示できる{tab === "bank" ? "口座" : "カード"}はありません。</p>}
       {!settings && tab === "card" && <><div className={styles.toolbar}><PeriodSelect value={period} onChange={value => { setPeriod(value); const url = new URL(window.location.href); url.searchParams.set("period", value); window.history.replaceState(null, "", url); }} fiscalStart={snapshot.accounts.find(a => a.fiscal_start_date)?.fiscal_start_date} years={Object.values(snapshot.yearsByAccount ?? {}).flat()} /></div><div className={styles.grid}>{loading && snapshot.accounts.length === 0 && <div style={{ gridColumn: "1 / -1" }}><BudTableLoading headers={["\u30ab\u30fc\u30c9", "\u5229\u7528\u91d1\u984d", "\u4ef6\u6570"]} rows={Object.keys(corporations).length} rowHeight={64} /></div>}{cardSummaries(cards, snapshot.transactions).map(({ account, amount, count, latest }) => <Link className={styles.account} key={account.mf_account_id} href={`/bud/bank/accounts/${encodeURIComponent(account.mf_account_id)}?period=${encodeURIComponent(period)}`}><h2>{accountDisplayName(account.name)}</h2><strong className={styles.amount}>{yen(amount)}</strong><small>{count} 件{latest ? `・最後 ${latest}` : ""}</small></Link>)}</div></>}
+      </>}
     </section>
   </div>;
 }

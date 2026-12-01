@@ -144,3 +144,36 @@
 
 
 .matrix td,.matrix td:nth-child(3){min-width:210px}.mfRetrieve a{white-space:nowrap}.settings select{max-width:100%;min-width:0}
+
+
+.trend { min-width:0; }
+.trendChoices { display:flex; flex-wrap:wrap; gap:16px; align-items:center; border:0; padding:0; margin:0 0 12px; }
+.trendChoices label { display:inline-flex; gap:6px; align-items:center; }
+.trendChoices input { margin:0; accent-color:var(--teal); }
+.trendScroll { max-width:100%; overflow-x:auto; scrollbar-width:thin; scrollbar-color:var(--line) transparent; }
+.trendChart { position:relative; min-width:620px; height:clamp(300px, 36vw, 440px); padding:12px; background:var(--card); border:1px solid var(--line); border-radius:12px; }
+.trendScroll:has(> .trendTable) { container-type:inline-size; margin-top:16px; }
+.trendTable { width:100%; border-collapse:separate !important; border-spacing:0; font-variant-numeric:tabular-nums; }
+.trendTable :is(th, td) { padding:10px 12px; white-space:nowrap; border-right:1px solid var(--line); border-bottom:1px solid var(--line); }
+.trendTable thead th { text-align:center; background:var(--navy); color:#fff; }
+.trendTable tbody td, .trendTable tfoot td { text-align:right; }
+.trendTable :is(tbody, tfoot) th:first-child { text-align:center; }
+.trendTable th:first-child { position:sticky; left:0; z-index:2; border-left:1px solid var(--line); }
+.trendTable :is(tbody, tfoot) tr { --trend-row:var(--card); }
+.trendTable :is(tbody, tfoot) tr[data-stripe="1"] { --trend-row:var(--bg); }
+.trendTable :is(tbody, tfoot) tr > :is(th, td) { background:var(--trend-row); }
+/* 行を開いたときの内側の表の見出しも濃紺（外側の行の色を受け継がない） */
+.trendTable thead tr > th { background:var(--navy); color:#fff; }
+.trendMonth { cursor:pointer; }
+.trendTable .trendMonth:is(:hover, :focus-within) { --trend-row:color-mix(in srgb, var(--teal) 9%, var(--card)); }
+.trendMonth button { display:inline-flex; align-items:center; gap:6px; font:inherit; color:inherit; background:none; padding:2px 0; border:0; cursor:pointer; }
+.trendTable .trendDetails { padding:0; text-align:left; }
+.trendDetailScroll { position:sticky; left:0; box-sizing:border-box; width:100cqw; padding:12px; overflow-x:auto; scrollbar-width:thin; scrollbar-color:var(--line) transparent; }
+.trendDetailScroll tfoot { font-weight:700; }
+.trendDetailScroll .trendTable :is(tbody, tfoot) th:first-child { text-align:left; }
+.trendMark { margin-left:3px; color:var(--sub); font-size:.75em; }
+.trendNotes { margin:10px 0; padding-left:1.25em; color:var(--sub); font-size:.85rem; }
+/* 残高の推移のグラフの色：見分けやすい 7 色（ライト／ダークで段階を変える・赤は減った色と紛れるので使わない） */
+.trendChart { --series-1:#2a78d6; --series-2:#eb6834; --series-3:#1baf7a; --series-4:#eda100; --series-5:#e87ba4; --series-6:#008300; --series-7:#6250d6; }
+:global([data-theme="dark"]) .trendChart, :global(.dark) .trendChart { --series-1:#3987e5; --series-2:#d95926; --series-3:#199e70; --series-4:#c98500; --series-5:#d55181; --series-6:#0ca30c; --series-7:#9085e9; }
+@media (prefers-color-scheme: dark) { :global(html:not([data-theme=light])) .trendChart { --series-1:#3987e5; --series-2:#d95926; --series-3:#199e70; --series-4:#c98500; --series-5:#d55181; --series-6:#0ca30c; --series-7:#9085e9; } }
