@@ -249,6 +249,6 @@ describe("SitesHubClient", () => {
   it("does not count Google Maps entries in the real data status heading", () => {
     render(<SitesHubClient data={CORPORATE_SITES_DATA} role="manager" />);
 
-    expect(screen.getByRole("heading", { name: "サイトの一覧（稼働 12／移管待ち 3／新規作成待ち 0）" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "サイトの一覧（稼働 22／移管待ち 3／新規作成待ち 0）" })).toBeInTheDocument();
   });
 });

@@ -25,7 +25,7 @@ describe("sites registry", () => {
       "株式会社ストーンベース",
       "株式会社almalio",
     ]);
-    expect(groups[0].sites.map((site) => site.kind)).toEqual(["会社HP", "採用ページ", "商品ページ"]);
+    expect(groups[0].sites.map((site) => site.kind)).toEqual(["会社HP", "採用ページ", "商品ページ", "商品LP", "商品LP", "申込フォーム", "管理画面", "ツール", "ツール", "ツール"]);
     expect(groups[4].sites.map((site) => site.kind)).toEqual(["会社HP", "事業LP", "商品LP"]);
     // 壱は会社HPと商品LP（Ichi光）の2枚に分割（2026-09-30）
     expect(groups[5].sites.map((site) => [site.kind, site.url, site.company_id])).toEqual([
@@ -43,7 +43,7 @@ describe("sites registry", () => {
   });
 
   it("counts sites by status bucket", () => {
-    expect(countByStatus(CORPORATE_SITES_DATA)).toEqual({ live: 12, pending: 3, planned: 0 });
+    expect(countByStatus(CORPORATE_SITES_DATA)).toEqual({ live: 22, pending: 3, planned: 0 });
   });
 
   it("normalizes addresses to the block number for Google Maps comparison", () => {
@@ -80,7 +80,7 @@ describe("sites registry", () => {
     const groups = groupSitesByCompany(CORPORATE_SITES_DATA);
     const maps = googleMapByCompany(CORPORATE_SITES_DATA);
     const label = (company: string) => orderCompanyCards(groups.find((group) => group.company === company)!.sites, maps.get(company)).map((card) => ("kind" in card ? card.kind : "Googleマップ"));
-    expect(label("株式会社ヒュアラン")).toEqual(["会社HP", "Googleマップ", "採用ページ", "商品ページ"]);
+    expect(label("株式会社ヒュアラン")).toEqual(["会社HP", "Googleマップ", "採用ページ", "商品ページ", "商品LP", "商品LP", "申込フォーム", "管理画面", "ツール", "ツール", "ツール"]);
     expect(label("株式会社壱")).toEqual(["会社HP", "Googleマップ", "商品LP"]);
     expect(label("株式会社almalio")).toEqual(["商品"]);
   });

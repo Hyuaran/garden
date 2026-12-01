@@ -73,7 +73,12 @@ function formatDate(value: string) {
   return value.replaceAll("-", "/");
 }
 
+// LP 以外の自社サイト（申込フォーム・管理画面・ツール）は種別を名前の後ろに付ける（2026-12-01）
+const TOOL_KINDS = ["申込フォーム", "管理画面", "ツール"];
+
 function siteTitle(site: CorporateSite) {
+  if (site.kind === "ツール") return site.product ?? "ツール";
+  if (site.kind && TOOL_KINDS.includes(site.kind)) return [site.product, site.kind].filter(Boolean).join(" ");
   return [site.kind?.replace(/LP$/, "ページ"), site.product].filter(Boolean).join(" "); // 画面に略称を出さない（データの値は「商品LP」のまま・2026-10-28）
 }
 
@@ -83,6 +88,7 @@ function kindChip(site: CorporateSite): { label: string; tone: KindTone } {
   if (site.kind === "会社HP") return { label: "会社HP", tone: "hp" };
   if (site.kind === "会社HP+商品") return { label: "会社HP＋商品", tone: "hp" };
   if (site.kind === "採用ページ") return { label: "採用ページ", tone: "recruit" };
+  if (site.kind && TOOL_KINDS.includes(site.kind)) return { label: site.kind, tone: "recruit" };
   return { label: "商品ページ", tone: "product" };
 }
 

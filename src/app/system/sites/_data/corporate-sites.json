@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-10-22",
+  "as_of": "2026-12-01",
   "common": {
     "hosting": "Vercel (Pro team ヒュアラン)",
     "dns_policy": "B方式（NSごとVercel・メール系先行登録）",
@@ -83,6 +83,105 @@
       "public_slug": "hyuaran",
       "company_id": "COMP-001",
       "notify_key": "hyuaran-smart-breaker"
+    },
+    {
+      "company": "株式会社ヒュアラン",
+      "kind": "商品LP",
+      "product": "フレッツ光 お申し込み窓口",
+      "domain": "flets-w.net",
+      "url": "https://flets-w.net/",
+      "status": "live",
+      "stack": "Vercel",
+      "notes": [
+        "2026-12-01 東海林さんの「自社のLPサイトまとめ」から追加"
+      ],
+      "company_id": "COMP-001",
+      "public_slug": "hyuaran"
+    },
+    {
+      "company": "株式会社ヒュアラン",
+      "kind": "商品LP",
+      "product": "Web集客まるごと支援サービス",
+      "domain": "meo-lp-three.vercel.app",
+      "url": "https://meo-lp-three.vercel.app/",
+      "status": "live",
+      "stack": "Vercel",
+      "notes": [
+        "2026-12-01 東海林さんの「自社のLPサイトまとめ」から追加"
+      ],
+      "company_id": "COMP-001",
+      "public_slug": "hyuaran"
+    },
+    {
+      "company": "株式会社ヒュアラン",
+      "kind": "申込フォーム",
+      "product": "Web集客まるごと支援サービス",
+      "domain": "store-portal-kappa.vercel.app",
+      "url": "https://store-portal-kappa.vercel.app/apply",
+      "status": "live",
+      "stack": "Vercel",
+      "notes": [
+        "2026-12-01 東海林さんの「自社のLPサイトまとめ」から追加"
+      ],
+      "company_id": "COMP-001",
+      "public_slug": "hyuaran"
+    },
+    {
+      "company": "株式会社ヒュアラン",
+      "kind": "管理画面",
+      "product": "Web集客まるごと支援サービス",
+      "domain": "store-portal-kappa.vercel.app",
+      "url": "https://store-portal-kappa.vercel.app/",
+      "status": "live",
+      "stack": "Vercel",
+      "notes": [
+        "2026-12-01 東海林さんの「自社のLPサイトまとめ」から追加"
+      ],
+      "company_id": "COMP-001",
+      "public_slug": "hyuaran"
+    },
+    {
+      "company": "株式会社ヒュアラン",
+      "kind": "ツール",
+      "product": "Web集客まるごと支援サービス ツール集",
+      "domain": "meo-sales-toolkit.vercel.app",
+      "url": "https://meo-sales-toolkit.vercel.app/",
+      "status": "live",
+      "stack": "Vercel",
+      "notes": [
+        "2026-12-01 東海林さんの「自社のLPサイトまとめ」から追加"
+      ],
+      "company_id": "COMP-001",
+      "public_slug": "hyuaran"
+    },
+    {
+      "company": "株式会社ヒュアラン",
+      "kind": "ツール",
+      "product": "関西電力業務 料金試算ツール",
+      "domain": "kepco-tool.vercel.app",
+      "url": "https://kepco-tool.vercel.app/",
+      "status": "live",
+      "stack": "Vercel",
+      "notes": [
+        "2026-12-01 東海林さんの「自社のLPサイトまとめ」から追加",
+        "画面に運営会社の表示が無いため、関電業務の会社としてヒュアランに置いた（要確認）"
+      ],
+      "company_id": "COMP-001",
+      "public_slug": "hyuaran"
+    },
+    {
+      "company": "株式会社ヒュアラン",
+      "kind": "ツール",
+      "product": "電力料金試算ツール 全国版",
+      "domain": "zenkoku-denki-hikaku.vercel.app",
+      "url": "https://zenkoku-denki-hikaku.vercel.app/",
+      "status": "live",
+      "stack": "Vercel",
+      "notes": [
+        "2026-12-01 東海林さんの「自社のLPサイトまとめ」から追加"
+      ],
+      "company_id": "COMP-001",
+      "public_slug": "hyuaran"
     },
     {
       "company": "株式会社センターライズ",
@@ -383,6 +482,48 @@
       "notify_key": "stonebase-company"
     },
     {
+      "company": "株式会社ストーンベース",
+      "kind": "商品LP",
+      "product": "ヒカリのプロ",
+      "domain": "internet-hikari.pro",
+      "url": "https://www.internet-hikari.pro/",
+      "status": "live",
+      "stack": "Vercel",
+      "notes": [
+        "2026-12-01 東海林さんの「自社のLPサイトまとめ」から追加"
+      ],
+      "company_id": "COMP-007",
+      "public_slug": "stonebase"
+    },
+    {
+      "company": "株式会社ストーンベース",
+      "kind": "商品LP",
+      "product": "電気開始受付センター",
+      "domain": "denki-uketsuke.net",
+      "url": "https://denki-uketsuke.net/",
+      "status": "live",
+      "stack": "Vercel",
+      "notes": [
+        "2026-12-01 東海林さんの「自社のLPサイトまとめ」から追加"
+      ],
+      "company_id": "COMP-007",
+      "public_slug": "stonebase"
+    },
+    {
+      "company": "株式会社ストーンベース",
+      "kind": "商品LP",
+      "product": "電気お申込み受付窓口",
+      "domain": "denki-kaishi.jp",
+      "url": "https://denki-kaishi.jp/kansai/",
+      "status": "live",
+      "stack": "Vercel",
+      "notes": [
+        "2026-12-01 東海林さんの「自社のLPサイトまとめ」から追加"
+      ],
+      "company_id": "COMP-007",
+      "public_slug": "stonebase"
+    },
+    {
       "company": "株式会社almalio",
       "kind": "商品",
       "product": "ウチのわんにゃんNET",
@@ -410,8 +551,7 @@
     "almalio.net",
     "shopnt.xyz",
     "all-partner.net",
-    "arata123.online",
-    "internet-hikari.pro（別LP案件）"
+    "arata123.online"
   ],
   "company_order_rule": "設立順（Root 法人マスタ established_on）。almalio は設立日に関係なく最後（東海林さん 2026-09-25）",
   "google_maps": [
