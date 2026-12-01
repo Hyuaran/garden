@@ -166,6 +166,7 @@ export async function loadDailyExtensionWindows(
     .select("extension,started_at,ended_at,ended_reason")
     .eq("employee_id", employeeId)
     .eq("work_date", workDate)
+    .in("source", ["clock_in", "admin_change"])
     .order("started_at", { ascending: true });
   if (error) throw new Error("内線番号を確認できませんでした");
   const dayEnd = tokyoDayEndIso(workDate);

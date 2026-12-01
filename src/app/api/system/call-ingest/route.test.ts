@@ -1,5 +1,5 @@
 import { gzipSync } from "node:zlib";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   verify: vi.fn(),
@@ -36,7 +36,7 @@ function admin(options: {
       data: null,
       error: name === "soil_list_refresh_call_summary" && options.listRefreshError
         ? { message: options.listRefreshError }
-        : options.refreshError ? { message: options.refreshError } : null,
+        : name === "system_call_rollup_refresh" && options.refreshError ? { message: options.refreshError } : null,
     })),
     from(table: string) {
       if (table === "system_call_sync_log") return {
@@ -68,6 +68,7 @@ describe("POST /api/system/call-ingest", () => {
     mocks.verify.mockReset().mockReturnValue({ ok: true });
     mocks.getAdmin.mockReset();
   });
+  afterEach(() => vi.restoreAllMocks());
 
 
   it("accepts gzip JSON through the same ingest path", async () => {
@@ -141,6 +142,21 @@ describe("POST /api/system/call-ingest", () => {
     const response = await POST(request([validRow]));
     expect(response.status).toBe(200);
     expect(client.rpc).toHaveBeenCalledWith("system_call_rollup_refresh", { p_dates: ["2026-08-10", "2026-08-11"] });
+    expect(client.rpc).toHaveBeenNthCalledWith(2, "system_innovera_infer_daily_extension", { p_from: "2026-08-10", p_to: "2026-08-10" });
+    expect(client.rpc).toHaveBeenNthCalledWith(3, "system_innovera_infer_daily_extension", { p_from: "2026-08-11", p_to: "2026-08-11" });
+  });
+
+  it("keeps ingest successful when seat inference returns an RPC error", async () => {
+    const client = admin();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    client.rpc.mockResolvedValueOnce({ data: null, error: null });
+    client.rpc.mockResolvedValueOnce({ data: null, error: { message: "inference failed" } });
+    mocks.getAdmin.mockReturnValue(client);
+
+    const response = await POST(request([validRow]));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ ok: true });
+    expect(warn).toHaveBeenCalledWith("[system/call-ingest] INNOVERA daily extension inference failed", expect.objectContaining({ date: "2026-08-11" }));
   });
 
   it("refreshes the list call summary for the phone numbers in the batch", async () => {

@@ -310,7 +310,7 @@ export default function CallMetricsClient() {
           <div className={`${styles.definitionTable} ${styles.definitionFit}`}><StickyTable>
             <thead><tr><th>指標</th><th>定義</th></tr></thead>
             <tbody>
-              <tr><td className="garden-cell-text">通話時間</td><td className="garden-cell-text">INNOVERA の通話秒数を従業員ごとに合計します。テレマ側に通話がなく、INNOVERA にも該当がない場合は「-」です。</td></tr>
+              <tr><td className="garden-cell-text">通話時間</td><td className="garden-cell-text">INNOVERA の通話秒数を従業員ごとに合計します。テレマ側に通話がなく、INNOVERA にも該当がない場合は「-」です。席が固定でない人は、その日のコール履歴と通話先の番号が同じ INNOVERA の発信から席（内線）を推定して数えます（打刻で席を入れた日はそちらを使います）。</td></tr>
               <tr><td className="garden-cell-text">WEB応答</td><td className="garden-cell-text">稼働中のランディングページの回線への着信のうち、応答した件数です。</td></tr>
               <tr><td className="garden-cell-text">WEB発信</td><td className="garden-cell-text">稼働中のランディングページの回線からの発信件数です。{EMPLOYEE_WEB_DISPLAY_NOTE}</td></tr>
               <tr><td className="garden-cell-text">WEB通話時間</td><td className="garden-cell-text">ランディングページの回線の着信・発信の通話時間合計です。</td></tr>

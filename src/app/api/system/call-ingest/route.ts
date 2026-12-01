@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import { parseCallIngestBody, CallIngestValidationError } from "@/app/system/_lib/call-ingest";
 import { verifyBearerRequest } from "@/lib/cron-auth";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { inferInnoveraDailyExtension } from "@/app/system/_lib/innovera-inference.server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -125,6 +126,9 @@ export async function POST(request: Request) {
       console.warn("[system/call-ingest] rollup refresh failed", {
         run_id: parsed.metadata.runId, batch_index: parsed.metadata.batchIndex, date_count: refreshDates.length,
       });
+    }
+    for (const date of refreshDates) {
+      await inferInnoveraDailyExtension(supabase, date, "system/call-ingest");
     }
     let callSummaryRefreshError: string | null = null;
     if (callSummaryPhones.length > 0) {

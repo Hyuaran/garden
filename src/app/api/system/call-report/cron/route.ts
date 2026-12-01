@@ -10,6 +10,7 @@ import { buildCallReport } from "@/app/system/_lib/call-report";
 import { shouldDeliverAt } from "@/app/system/_lib/call-report-schedule";
 import { CallReportChatworkError } from "@/app/system/_lib/chatwork";
 import { deliverCallReport } from "@/app/system/_lib/call-report-delivery";
+import { inferInnoveraDailyExtension } from "@/app/system/_lib/innovera-inference.server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,7 +28,11 @@ export async function GET(request: Request) {
   }
 
   const aggregateStarted = performance.now();
-  const { data, error } = await getSupabaseAdmin().rpc("system_call_metrics", {
+  const admin = getSupabaseAdmin();
+  if (schedule.firedAt.startsWith(`${schedule.date}T21:`)) {
+    await inferInnoveraDailyExtension(admin, schedule.date, "system/call-report/cron");
+  }
+  const { data, error } = await admin.rpc("system_call_metrics", {
     p_from: schedule.date, p_to: schedule.date, p_list_name: null, p_employee_name: null,
   });
   const aggregateMs = Math.round(performance.now() - aggregateStarted);
@@ -38,7 +43,6 @@ export async function GET(request: Request) {
   }
 
   const filemaker = normalizeCallMetricsRpc(data, { from: schedule.date, to: schedule.date, listName: null, employeeName: null });
-  const admin = getSupabaseAdmin();
   let rootEmployees: RootEmployeeForCallMetrics[] = [];
   try {
     const result = await admin.from("root_employees_with_team").select("employee_id,name,filemaker_employee_name,innovera_extension,innovera_mobile_extension,is_active,deleted_at,current_team,kot_employee_id");

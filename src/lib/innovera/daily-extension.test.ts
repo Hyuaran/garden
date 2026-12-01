@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   callInOwnWindow,
+  loadDailyExtensionWindows,
   needsDailyExtension,
   tokyoDayEndIso,
   validateDailyExtension,
@@ -32,5 +34,18 @@ describe("daily innovera extension", () => {
     expect(callInOwnWindow({ extension: "2007", startTime: "2026-10-09 18:31:00" }, windows)).toBe(false);
     expect(callInOwnWindow({ extension: "2014", startTime: "2026-10-09 14:02:00" }, windows)).toBe(false);
     expect(tokyoDayEndIso("2026-10-09")).toBe("2026-10-09T15:00:00.000Z");
+  });
+
+  it("uses only confirmed seats for call access", async () => {
+    const query = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      in: vi.fn().mockReturnThis(),
+      order: vi.fn().mockResolvedValue({ data: [], error: null }),
+    };
+    const client = { from: vi.fn().mockReturnValue(query) } as unknown as SupabaseClient;
+
+    await expect(loadDailyExtensionWindows(client, "1", "2026-12-01")).resolves.toEqual([]);
+    expect(query.in).toHaveBeenCalledWith("source", ["clock_in", "admin_change"]);
   });
 });

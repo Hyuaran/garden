@@ -54,12 +54,28 @@ describe("GET /api/system/call-report/cron", () => {
     mocks.getSupabaseAdmin.mockReturnValue({ rpc });
     expect(await (await GET(request())).json()).toMatchObject({ ok: true, reason: "no_calls", sent: false });
     expect(rpc).toHaveBeenCalledWith("system_call_metrics", { p_from: "2026-08-12", p_to: "2026-08-12", p_list_name: null, p_employee_name: null });
+    expect(rpc).not.toHaveBeenCalledWith("system_innovera_infer_daily_extension", expect.anything());
     expect(mocks.deliverCallReport).not.toHaveBeenCalled();
   });
 
   it("sends a non-zero report to the fixed development sender", async () => {
     mocks.getSupabaseAdmin.mockReturnValue({ rpc: vi.fn().mockResolvedValue({ data: rpcData(10), error: null }) });
     expect(await (await GET(request())).json()).toMatchObject({ ok: true, skipped: false, sent: true, aggregateMs: expect.any(Number), postMs: expect.any(Number) });
+    expect(mocks.deliverCallReport).toHaveBeenCalledTimes(1);
+  });
+
+  it("attempts inference once at 21:05 JST before aggregation and sends even if it fails", async () => {
+    vi.setSystemTime(new Date("2026-08-12T12:05:00Z"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const rpc = vi.fn().mockRejectedValueOnce(new Error("inference failed"))
+      .mockResolvedValue({ data: rpcData(10), error: null });
+    mocks.getSupabaseAdmin.mockReturnValue({ rpc });
+
+    expect(await (await GET(request())).json()).toMatchObject({ ok: true, sent: true });
+    expect(rpc).toHaveBeenNthCalledWith(1, "system_innovera_infer_daily_extension", { p_from: "2026-08-12", p_to: "2026-08-12" });
+    expect(rpc).toHaveBeenNthCalledWith(2, "system_call_metrics", expect.anything());
+    expect(rpc.mock.calls.filter(([name]) => name === "system_innovera_infer_daily_extension")).toHaveLength(1);
+    expect(warn).toHaveBeenCalledWith("[system/call-report/cron] INNOVERA daily extension inference failed", expect.objectContaining({ date: "2026-08-12" }));
     expect(mocks.deliverCallReport).toHaveBeenCalledTimes(1);
   });
 
