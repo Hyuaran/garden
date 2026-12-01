@@ -101,7 +101,7 @@ function TrendChart({ dates, labels, grouped, totals }: {
         }} />}
       {tip && <div className={styles.trendTip} style={{ left: tip.x, top: tip.top, transform: tip.flip ? "translateX(calc(-100% - 12px))" : "translateX(12px)" }} role="status">
         <strong>{closingLabel(dates[tip.month])}締め</strong>
-        <table><tbody>
+        <table className="garden-table-own"><tbody>
           <tr><th>グループ合計</th><td>{totals[tip.month].value === null ? "—" : yen(totals[tip.month].value!)}</td><td>{totals[tip.month].partial ? "※" : ""}</td></tr>
           {labels.map((label, i) => <tr key={label}><th><span className={styles.trendTipSwatch} style={{ background: bars[i] }} />{label}</th><td>{grouped[i][tip.month].value === null ? "—" : yen(grouped[i][tip.month].value!)}</td><td>{grouped[i][tip.month].partial ? "※" : ""}</td></tr>)}
         </tbody></table>
