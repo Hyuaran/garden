@@ -13,7 +13,7 @@ export type SearchRequest = Record<string, string>;
 export type SearchRefinement = { mode: "constrain" | "extend"; requests: SearchRequest[] };
 export type EntryQuery = TableQuery & { requests?: SearchRequest[]; refinements?: SearchRefinement[] };
 export const entryQuery: TableQuery = { page: 1, search: "", sort: { id: "date", direction: "desc" }, filters: {} };
-export const ENTRY_START = "2026-12-01";
+export const ENTRY_START = "2026-12-07";
 export const dateFields = [
   ["ordered_on", "受注日"], ["specs_on", "諸元回収日"], ["entered_on", "エントリー日"],
   ["application_received_on", "申込書受取日"], ["mailed_on", "郵送日"], ["invoice_sent_on", "請求Excel送付日"], ["cancelled_on", "取消日"],

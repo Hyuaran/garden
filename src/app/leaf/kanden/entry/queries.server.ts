@@ -12,7 +12,7 @@ import { DEFAULT_ENTRY_TAB, ENTRY_SCOPE, ENTRY_START, entryQuery, type EntryQuer
 
 export async function requireEntry() {
   const context = await requireSystemView(ENTRY_SCOPE);
-  // 12/1 の展開までは全権管理者だけ（試し使い）
+  // 12/7 の展開までは全権管理者だけ（試し使い）
   if (japanDate() < ENTRY_START && context.viewer.role !== "super_admin") throw new Error("受付開始前です。");
   return context;
 }

@@ -14,7 +14,7 @@ export default async function KandenFormPage({ mobile = false }: { mobile?: bool
   }
   if (!kandenOpen(context.viewer.role)) {
     return <FormPage title="関電 申込の送信" mobile={mobile} submitterName="" employeeNumber="">
-      <ResultMessage>2026年12月1日から使えます。</ResultMessage>
+      <ResultMessage>2026年12月7日から使えます。</ResultMessage>
     </FormPage>;
   }
   const employee = await employeeRecord(context);

@@ -8,7 +8,7 @@ import { kandenOpen } from "./rollout";
 export async function formEmployee() {
   const context = await requireSystemView("system-forms-kanden");
   if (!isRoleAtLeast(context.viewer.role, "staff")) throw new Error("社員のみ送信できます。");
-  if (!kandenOpen(context.viewer.role)) throw new Error("2026年12月1日から使えます。");
+  if (!kandenOpen(context.viewer.role)) throw new Error("2026年12月7日から使えます。");
   return employeeRecord(context);
 }
 

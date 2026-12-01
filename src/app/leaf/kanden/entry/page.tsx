@@ -14,12 +14,12 @@ export const metadata = { title: `${ENTRY_TITLE} | Garden` };
 async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const today = japanDate();
   const { viewer, userId } = await viewPermissionContext();
-  // 12/1 の展開までは全権管理者だけ（試し使い）
+  // 12/7 の展開までは全権管理者だけ（試し使い）
   if (today < ENTRY_START && viewer.role !== "super_admin") {
     return <section className={styles.pageShell}>
       <SystemBreadcrumb root={{ label: "Leaf", href: "/leaf" }} items={[{ label: "関電" }]} />
       <h1>{ENTRY_TITLE}</h1>
-      <ResultMessage success>2026年12月1日から利用できます。</ResultMessage>
+      <ResultMessage success>2026年12月7日から利用できます。</ResultMessage>
     </section>;
   }
   const params = await searchParams;
