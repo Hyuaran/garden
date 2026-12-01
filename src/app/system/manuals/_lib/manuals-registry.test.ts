@@ -11,7 +11,7 @@ import {
 
 describe("manuals registry", () => {
   it("defines the initial manual modules and documents", () => {
-    expect(SYSTEM_MANUALS).toHaveLength(37); // 派遣管理・付与ポイント表を含む
+    expect(SYSTEM_MANUALS).toHaveLength(38); // 派遣管理・付与ポイント表・関電エントリーを含む
     expect(findManual("system", "kot-attendance")).toMatchObject({
       moduleSlug: "system",
       slug: "kot-attendance",
