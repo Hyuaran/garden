@@ -43,6 +43,7 @@ describe("manuals registry", () => {
     expect(getManualModules("staff").map((module) => [module.slug, module.count])).toEqual([
       ["system", 33],
       ["bud", 3],
+      ["leaf", 1],
       ["root", 1],
     ]);
   });

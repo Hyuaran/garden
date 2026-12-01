@@ -41,6 +41,7 @@ export const MANUAL_DOCS: ManualDoc[] = [
 export const MANUAL_MODULES: ManualModule[] = [
   { slug: "system", name: "System", description: "社内システム", icon: "home" },
   { slug: "bud", name: "Bud", description: "経理収支", icon: "salary" },
+  { slug: "leaf", name: "Leaf", description: "案件アプリ", icon: "portal" },
   { slug: "root", name: "Root", description: "組織台帳", icon: "person" },
 ];
 
@@ -143,6 +144,12 @@ const MANUAL_PATHS: Record<string, string[]> = {
   "bud/bank": [
     "/bud/bank"
   ],
+  "leaf/kanden-entry": [
+    "/leaf/kanden/entry",
+    "/leaf/kanden",
+    "/system/forms/kanden",
+    "/m/kanden"
+  ],
   "root/mail-forwarding": [
     "/root/mail-forwarding"
   ]
@@ -190,6 +197,7 @@ export const SYSTEM_MANUALS: ManualDefinition[] = [
   manual("bud", "expense", "経費精算", "領収書の申請から承認・仕訳までの流れ。"),
   manual("bud", "broadband", "事業の収支", "Kintone の入金・支払いの予定を月×事業×取引先の表で見る・口座と合わない（赤）と予定日前（グレー）の見方・金額を押して中身と明細を開く・並べ替えと見てよい人の設定。"),
   manual("bud", "bank", "口座残高・カード利用", "マネーフォワードの口座残高を法人×銀行の表で見る・0 時からの増減と未仕訳の件数の読み方・カードの利用の見方と、全権の人の並び替え・見てよい人の設定。"),
+  manual("leaf", "kanden-entry", "関電エントリー（営業フォーム・事務入力）", "関西電力の電気の申込みを、営業がフォームで書類を撮って送り、事務が事務入力で写メを見ながら入力してステータス（諸元待ち→エントリー待ち→申込書待ち→郵送待ち→入金待ち→完了）を進める。2026-12-07 から。"),
   manual("root", "mail-forwarding", "郵便の転送", "事務所や代表者の住所から届く郵便の転送（e転居）の期限を管理する。転送の登録・届け直したときの記録・期限前の Garden通知の読み方。"),
 ];
 
