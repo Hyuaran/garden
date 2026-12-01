@@ -57,7 +57,7 @@ function TrendChart({ dates, labels, grouped, totals }: {
 
   const [ink, muted, grid, ...bars] = colors;
   const data: ChartData<"bar" | "line", (number | null)[]> = {
-    labels: dates.map(date => date.slice(0, 7).replace("-", "/")),
+    labels: dates.map(date => date.slice(2, 7).replace("-", "/")),
     datasets: [
       { type: "line", label: "グループ合計", data: totals.map(a => a.value), stack: "total", borderColor: ink,
         backgroundColor: ink, borderWidth: 2, pointRadius: 2, order: 0 },
@@ -81,7 +81,7 @@ function TrendChart({ dates, labels, grouped, totals }: {
           responsive: true, maintainAspectRatio: false, animation: false,
           interaction: { mode: "index", intersect: false },
           scales: {
-            x: { stacked: true, ticks: { color: muted, maxRotation: 0 }, grid: { display: false } },
+            x: { stacked: true, ticks: { color: muted, minRotation: 45, maxRotation: 45, autoSkip: true, autoSkipPadding: 2 }, grid: { display: false } },
             y: { stacked: true, title: { display: true, text: "残高（万円）", color: muted },
               ticks: { color: muted, callback: value => (Number(value) / 10_000).toLocaleString("ja-JP") },
               grid: { color: grid } },
