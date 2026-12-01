@@ -26,18 +26,24 @@ vi.mock(
 vi.mock("@/app/system/_components/DataTable/DataTable", () => ({
   default: ({
     rows,
+    columns,
     onRowClick,
   }: {
     rows: PointRow[];
+    columns: { id: string; label: string; value: (row: PointRow) => string }[];
     onRowClick: (row: PointRow) => void;
   }) => (
+    <>
+    <div>{columns.find(column => column.id === "construction")?.label}</div>
     <div data-testid="rows">
       {rows.map((row) => (
         <button key={row.id} onClick={() => onRowClick(row)}>
           {row.product} {row.total_points} {row.start_date} {row.end_date}
+          <span>{columns.find(column => column.id === "construction")?.value(row)}</span>
         </button>
       ))}
     </div>
+    </>
   ),
 }));
 const row = {
@@ -140,4 +146,21 @@ it("重複は上で知らせ、保存を呼ばない", () => {
   expect(
     screen.getAllByText(/同じ商材・獲得方法で期間が重なっています/).length,
   ).toBeGreaterThan(0);
+});
+
+it("同じ商材の工事種別を指定順で表示し、編集した値を保存に渡す", async () => {
+  const transfer: PointRow = { ...row, id: "transfer", sort_order: 10, construction_type: "事業者変更・転用" };
+  const newLine: PointRow = { ...row, id: "new", sort_order: 20, end_date: "2026-11-30", construction_type: "新規" };
+  save.mockResolvedValue({ rows: [{ ...row, construction_type: "新規", start_date: "2026-12-01" }] });
+  render(<ProductPointsClient initialRows={[transfer, newLine, row]} canWrite today="2026-11-30" />);
+  expect(screen.getByText("工事種別")).toBeInTheDocument();
+  expect([...screen.getByTestId("rows").children].map(button => button.querySelector("span")?.textContent))
+    .toEqual(["すべて", "新規", "事業者変更・転用"]);
+  fireEvent.click(screen.getByRole("button", { name: /BIGLOBE光.*すべて/ }));
+  fireEvent.change(screen.getByLabelText("工事種別"), { target: { value: "新規" } });
+  fireEvent.change(screen.getByLabelText("開始日"), { target: { value: "2026-12-01" } });
+  fireEvent.click(screen.getByText("保存"));
+  await waitFor(() => expect(save).toHaveBeenCalledWith(
+    expect.objectContaining({ construction_type: "新規" }), "source", row.updated_at, false,
+  ));
 });

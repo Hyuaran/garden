@@ -3,6 +3,8 @@ import seeds from "./initial-values.json";
 import {
   CHANNELS,
   overlapping,
+  normalizeConstructionType,
+  pointForWithReason,
   pointFor,
   resolveChannel,
   splitPeriod,
@@ -156,4 +158,36 @@ describe("付与ポイント", () => {
       { productName: "未登録", count: 1 },
     ]);
   });
+});
+
+it.each([
+  ["新設　新規", "新規"], [" 新設 新規 ", "新規"],
+  ["新設　流用", "新規"], ["新設 流用", "新規"], ["新規", "新規"],
+  ["事業者変更", "事業者変更・転用"], ["転用　他社転用", "事業者変更・転用"],
+  ["転用 他社転用", "事業者変更・転用"], ["転用　自社転用", "事業者変更・転用"],
+  ["転用 自社転用", "事業者変更・転用"], ["転用", "事業者変更・転用"],
+  ["事業者変更・転用", "事業者変更・転用"], ["　 ", null], ["その他", "不明"],
+])("工事種別 %s を %s に分類する", (value, expected) => {
+  expect(normalizeConstructionType(value)).toBe(expected);
+});
+
+it("同じ商材・獲得方法・期間では一致する工事種別だけを使う", () => {
+  const common = initialRows.find(row => row.product === "Docomo光" && row.channel === "hakuchi")!;
+  const newLine: PointRow = { ...common, id: "new", construction_type: "新規", start_date: "2026-12-01", total_points: 1.4 };
+  const transfer: PointRow = { ...newLine, id: "transfer", construction_type: "事業者変更・転用", total_points: 1.3 };
+  const alliance: PointRow = { ...common, channel: "alliance", total_points: 0.2 };
+  const rows = [common, newLine, transfer, alliance];
+  const order = { productName: "docomo光", channel: "hakuchi" as const, orderDate: "2026-12-01" };
+  expect(pointFor(rows, { ...order, constructionType: "新設　流用" })).toBe(newLine);
+  expect(pointFor(rows, { ...order, constructionType: "転用 自社転用" })).toBe(transfer);
+  expect(pointFor(rows, order)).toBeNull();
+  expect(pointForWithReason(rows, order)).toMatchObject({ row: null, reason: "工事種別が空です" });
+  expect(pointForWithReason(rows, { ...order, constructionType: "不明値" })).toMatchObject({
+    row: null, reason: "工事種別が分かりません（不明値）",
+  });
+  expect(pointFor([common, newLine], { ...order, constructionType: "転用" })).toBeNull();
+  expect(pointFor(rows, { ...order, orderDate: "2026-11-30" })).toBe(common);
+  expect(pointFor(rows, { ...order, channel: "alliance" })).toBe(alliance);
+  expect(overlapping(rows, newLine)).toBeUndefined();
+  expect(overlapping(rows, { ...newLine, id: "duplicate" })).toBe(newLine);
 });

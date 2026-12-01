@@ -35,3 +35,19 @@ it("失敗した読み取りは保持せず、並行リクエストでポイン�
   expect((await GET(request)).status).toBe(200);
   expect(load).toHaveBeenCalledTimes(2);
 });
+
+it("工事種別を受け取り、空欄と不明の理由を返す", async () => {
+  vi.resetModules();
+  const { GET: getConstructionPoints } = await import("./route");
+  load.mockResolvedValueOnce([{
+    product: "docomo光", channel: "hakuchi", kintone_names: [], total_points: 1.4, toss_points: 0.2,
+    start_date: "2026-12-01", end_date: null, construction_type: "新規",
+  }]);
+  const params = new URLSearchParams({ product: "docomo光", business: "自社", date: "2026-12-01" });
+  const read = async () => (await getConstructionPoints(new Request(url + "?" + params))).json();
+  expect(await read()).toMatchObject({ points: null, toss: null, reason: "工事種別が空です" });
+  params.set("construction", "新設　流用");
+  expect(await read()).toMatchObject({ points: 1.4, toss: 0.2 });
+  params.set("construction", "未分類");
+  expect(await read()).toMatchObject({ points: null, reason: "工事種別が分かりません（未分類）" });
+});

@@ -1,4 +1,4 @@
-import { CHANNELS, REPORT_GROUPS, pointFor, roundPoints, resolveChannel, type Channel, type Order as PointOrder, type PointRow } from "@/lib/product-points";
+import { CHANNELS, REPORT_GROUPS, pointForWithReason, CONSTRUCTION_FIELDS, roundPoints, resolveChannel, type Channel, type Order as PointOrder, type PointRow } from "@/lib/product-points";
 import type { KintoneRecord } from "@/lib/kintone/records";
 import { fieldValue } from "../kanri/_lib/kanri-core";
 import type { EmployeeCallMetricRow } from "./call-metrics";
@@ -68,16 +68,26 @@ export function extractPointOrder(r: KintoneRecord, orderDate: string, credit = 
     const channel = credit && !hasChannelField ? "hakuchi" : resolveChannel({ 事業名: business || (credit && list ? "自社" : ""), リスト名: list });
     // 顧客一覧は「商材区分2（マスタ）」（m_product）も持つ。商材名区分2 で表に無いとき（例：タイプなしの「au光プラス」）だけ使う
     const masterProduct = credit ? "" : text(r, "m_product");
-    return { productName: credit ? text(r, "ドロップダウン_12") || text(r, "商材名区分2") : text(r, "商材名区分2") || masterProduct, masterProduct, orderDate, channel };
+    const product = text(r, "商材名区分2");
+    const [constructionField, masterConstructionField] = CONSTRUCTION_FIELDS;
+    return {
+      productName: credit ? text(r, "ドロップダウン_12") || product : product || masterProduct,
+      masterProduct,
+      orderDate,
+      channel,
+      constructionType: credit ? null : text(r, constructionField) || text(r, masterConstructionField),
+    };
 }
 export function reportPoints(orders: Order[], rows: PointRow[]) {
   let total = 0;
+  let invalidConstruction = 0;
   const missing = new Map<string, number>();
   function aggregate(channel: Channel, kind: Order["kind"], prefix = "") {
     let subtotal = 0;
     const groups = new Map<string, number>();
     for (const order of orders.filter(o => o.channel === channel && o.kind === kind)) {
-      const row = pointFor(rows, order) ?? (order.masterProduct ? pointFor(rows, { ...order, productName: order.masterProduct }) : null);
+      const { row, invalidConstruction: needsReview } = pointForWithReason(rows, order);
+      if (needsReview) { invalidConstruction++; continue; }
       if (!row) { missing.set(order.productName, (missing.get(order.productName) ?? 0) + 1); continue; }
       subtotal = roundPoints(subtotal + row.total_points);
       groups.set(row.report_group, roundPoints((groups.get(row.report_group) ?? 0) + row.total_points));
@@ -105,6 +115,9 @@ export function reportPoints(orders: Order[], rows: PointRow[]) {
   }
   return {
     text: `\n\n【テレマ全体】\n${[`合計件数：${total.toFixed(1)}P`, ...buckets].join("\n")}`,
-    warnings: [...missing].map(([name, count]) => `⚠ポイント表に無い商材：${name} ${count}件`),
+    warnings: [
+      ...[...missing].map(([name, count]) => `⚠ポイント表に無い商材：${name} ${count}件`),
+      ...(invalidConstruction ? [`⚠要確認（工事種別なし）${invalidConstruction} 件`] : []),
+    ],
   };
 }

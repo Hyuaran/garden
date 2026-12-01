@@ -10,7 +10,7 @@ const endpoint = "https://9j11u0q829lg.cybozu.com/k/v1/records.json";
 const app = 10;
 const fields = [
   "$id", "$revision", "商材名区分2", "m_product", "事業名", "B_リスト名",
-  "実績日", "受注日", "付与件数", "トス付与件数_Garden",
+  "ドロップダウン_39", "m_work_type", "実績日", "受注日", "付与件数", "トス付与件数_Garden",
 ];
 type RecordFields = Record<string, { value: string | null }>;
 type Update = { id: string; revision: string; record: Record<string, { value: string }> };
@@ -41,8 +41,9 @@ export function planRecord(record: RecordFields, rows: readonly PointRow[]) {
   const date = value("実績日") || value("受注日");
   const previous = value("付与件数");
   const previousToss = value("トス付与件数_Garden");
-  const { points, toss } = resolveKintonePoints(rows, {
-    product, master, date, business: value("事業名"), list: value("B_リスト名"),
+  const { points, toss, reason } = resolveKintonePoints(rows, {
+    product, master, date, construction: value("ドロップダウン_39") || value("m_work_type"),
+    business: value("事業名"), list: value("B_リスト名"),
   });
   const tossValue = toss ?? 0;
   const pointsChanged = points !== null && (previous === "" || Number(previous) !== points);
@@ -57,7 +58,7 @@ export function planRecord(record: RecordFields, rows: readonly PointRow[]) {
   return {
     csv: [id, date, product, master, previous, points === null ? "" : String(points),
       previousToss, points === null ? "" : String(tossValue),
-      points === null ? "表に該当なし" : changed ? "変更" : "変更なし"],
+      points === null ? reason ?? "表に該当なし" : changed ? "変更" : "変更なし"],
     missing: points === null,
     update,
   };

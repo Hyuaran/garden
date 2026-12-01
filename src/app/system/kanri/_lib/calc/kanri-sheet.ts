@@ -135,7 +135,7 @@ export type KanriTeamTotal = {
 };
 
 export type KanriSheetGrid = {
-  warnings?: { code: "point_product_missing" | "point_channel_unknown"; message: string }[];
+  warnings?: { code: "point_product_missing" | "point_channel_unknown" | "point_construction_missing"; message: string }[];
   yearMonth: string;
   products: string[];
   teams: string[];

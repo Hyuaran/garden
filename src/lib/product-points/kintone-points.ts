@@ -1,10 +1,11 @@
-import { pointFor, resolveChannel, validDate, type Channel, type PointRow } from "./index";
+import { pointForWithReason, resolveChannel, validDate, type Channel, type PointRow } from "./index";
 
-const fields = ["product", "master", "business", "list", "date"] as const;
+const fields = ["product", "master", "business", "list", "date", "construction"] as const;
 type Field = (typeof fields)[number];
-export type KintonePointInput = Record<Field, string>;
+export type KintonePointInput = Record<Exclude<Field, "construction">, string> & { construction?: string };
 export type KintonePointResult = {
   points: number | null;
+  reason?: string;
   toss: number | null;
   product: string | null;
   channel: Channel | null;
@@ -28,9 +29,15 @@ export function resolveKintonePoints(
 ): KintonePointResult {
   const channel = resolveChannel({ 事業名: input.business.trim(), リスト名: input.list.trim() });
   const productName = input.product.trim();
-  const master = input.master.trim();
-  const order = { channel, orderDate: input.date, productName };
-  const row = (productName ? pointFor(rows, order) : null) ??
-    (master ? pointFor(rows, { ...order, productName: master }) : null);
-  return { points: row?.total_points ?? null, toss: row ? Number(row.toss_points ?? 0) : null, product: row?.product ?? null, channel };
+  const { row, reason } = pointForWithReason(rows, {
+    channel, orderDate: input.date, productName,
+    masterProduct: input.master.trim(), constructionType: input.construction,
+  });
+  return {
+    points: row?.total_points ?? null,
+    toss: row ? Number(row.toss_points ?? 0) : null,
+    product: row?.product ?? null,
+    channel,
+    ...(reason ? { reason } : {}),
+  };
 }

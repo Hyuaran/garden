@@ -28,6 +28,7 @@ import {
 import {
   CATEGORIES,
   CHANNELS,
+  CONSTRUCTION_TYPES,
   REPORT_GROUPS,
   overlapping,
   roundPoints,
@@ -40,6 +41,7 @@ import styles from "./product-points.module.css";
 
 const options = (values: Record<string, string>) =>
   Object.entries(values).map(([value, label]) => ({ value, label }));
+const constructionOptions = ["すべて", ...CONSTRUCTION_TYPES] as const;
 const columns: DataColumn<PointRow>[] = [
   { id: "product", label: "商材", type: "text", value: (row) => row.product },
   {
@@ -53,6 +55,12 @@ const columns: DataColumn<PointRow>[] = [
     label: "獲得方法",
     type: "text",
     value: (row) => CHANNELS[row.channel],
+  },
+  {
+    id: "construction",
+    label: "工事種別",
+    type: "text",
+    value: (row) => row.construction_type ?? "すべて",
   },
   {
     id: "total",
@@ -91,6 +99,7 @@ function blankRow(today: string): PointRow {
     id: "",
     product: "",
     channel: "hakuchi",
+    construction_type: null,
     category: "kaisen",
     report_group: "collab",
     start_date: today,
@@ -137,6 +146,10 @@ export default function ProductPointsClient({
     setDraft((current) => current && { ...current, [key]: value });
   // 既定の並び＝管理表の付与ポイントシートの順（sort_order）→ 白地・LP・アライアンス → 新しい期間が上
   const channelOrder = Object.keys(CHANNELS);
+  const productOrder = new Map<string, number>();
+  for (const row of rows) {
+    productOrder.set(row.product, Math.min(productOrder.get(row.product) ?? row.sort_order, row.sort_order));
+  }
   const visible = rows
     .filter(
       (row) =>
@@ -147,8 +160,11 @@ export default function ProductPointsClient({
     )
     .sort(
       (a, b) =>
-        a.sort_order - b.sort_order ||
+        productOrder.get(a.product)! - productOrder.get(b.product)! ||
+        a.product.localeCompare(b.product, "ja") ||
         channelOrder.indexOf(a.channel) - channelOrder.indexOf(b.channel) ||
+        constructionOptions.indexOf(a.construction_type ?? "すべて") -
+          constructionOptions.indexOf(b.construction_type ?? "すべて") ||
         b.start_date.localeCompare(a.start_date),
     );
   const updatedAt = rows.reduce(
@@ -343,6 +359,19 @@ export default function ProductPointsClient({
                       }
                     />
                   ),
+                )}
+                {field(
+                  "工事種別",
+                  <SelectField
+                    aria-label="工事種別"
+                    value={draft.construction_type ?? ""}
+                    onChange={(event) =>
+                      change("construction_type", (event.target.value || null) as PointRow["construction_type"])
+                    }
+                  >
+                    <option value="">すべて</option>
+                    {CONSTRUCTION_TYPES.map((value) => <option key={value}>{value}</option>)}
+                  </SelectField>,
                 )}
                 {field(
                   "区分",

@@ -107,3 +107,21 @@ describe("本文v3の集計", () => {
     expect(result.warnings.join("")).toContain("au光プラス 1件");
   });
 });
+
+it("配信文では工事種別なし・不明の受注を加算せず注意書きを出す", () => {
+  const customer = (extra: Record<string, string>) => record({
+    受注日: date, 実績日: date, 実績可否: "可", 商材名区分2: "docomo光", 事業名: "自社", ...extra,
+  });
+  const orders = reportOrders([
+    customer({ ドロップダウン_39: "新設　新規" }),
+    customer({ m_work_type: "転用　他社転用" }),
+    customer({}),
+    customer({ ドロップダウン_39: "未分類" }),
+  ], date);
+  const result = reportPoints(orders, [
+    { ...row("docomo光", "hakuchi", "collab", 1.4), construction_type: "新規" },
+    { ...row("docomo光", "hakuchi", "collab", 1.3), construction_type: "事業者変更・転用" },
+  ]);
+  expect(result.text).toContain("合計件数：2.7P");
+  expect(result.warnings).toEqual(["⚠要確認（工事種別なし）2 件"]);
+});

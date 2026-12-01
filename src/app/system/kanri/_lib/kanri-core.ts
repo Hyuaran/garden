@@ -1,3 +1,4 @@
+import { CONSTRUCTION_FIELDS } from "@/lib/product-points";
 import type { KintoneRecord } from "@/lib/kintone/records";
 
 export type KanriMode = "daily" | "closing";
@@ -58,6 +59,7 @@ export const CUSTOMER_FIELDS = [
   "商材ステータス", "商材詳細ステータス", "キャリアステータス", "実績可否", "受注日", "実績日", "ET日",
   "後確OK日", "開通予定日", "開通日", "入金日", "事業名", "部署名", "チーム名", "文字列__1行__46",
   "AP名", "前確者名", "付与件数", "トス付与件数", "AP付与件数",
+  "m_product", "B_リスト名", ...CONSTRUCTION_FIELDS,
 ] as const;
 
 export const KANDEN_FIELDS = [

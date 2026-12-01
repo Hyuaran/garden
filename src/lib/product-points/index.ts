@@ -17,10 +17,24 @@ export const REPORT_GROUPS = {
   other: "その他",
 } as const;
 export type Channel = keyof typeof CHANNELS;
+export const CONSTRUCTION_TYPES = ["新規", "事業者変更・転用"] as const;
+export type ConstructionType = (typeof CONSTRUCTION_TYPES)[number];
+export const CONSTRUCTION_FIELDS = ["ドロップダウン_39", "m_work_type"] as const;
+
+export function normalizeConstructionType(value?: string | null): ConstructionType | "不明" | null {
+  const name = value?.normalize("NFKC").replace(/\s+/g, " ").trim();
+  if (!name) return null;
+  if (["新設 新規", "新設 流用", "新規"].includes(name)) return "新規";
+  if (["事業者変更", "転用 他社転用", "転用 自社転用", "転用", "事業者変更・転用"].includes(name))
+    return "事業者変更・転用";
+  return "不明";
+}
+
 export type PointRow = {
   id: string;
   product: string;
   channel: Channel;
+  construction_type?: ConstructionType | null;
   category: keyof typeof CATEGORIES;
   report_group: keyof typeof REPORT_GROUPS;
   start_date: string;
@@ -42,6 +56,7 @@ export type Order = {
   channel: Channel | null;
   // 顧客一覧の「商材区分2（マスタ）」。商材名で表に無いときだけ使う
   masterProduct?: string;
+  constructionType?: string | null;
 };
 export const normalizeProduct = (name: string) =>
   name.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
@@ -64,23 +79,42 @@ export function resolveChannel({
   if (事業名 !== "自社") return null;
   return リスト名?.startsWith("WEB_") ? "lp" : "hakuchi";
 }
-export function pointFor(
+export function pointFor(rows: readonly PointRow[], order: Order): PointRow | null {
+  return pointForWithReason(rows, order).row;
+}
+
+export function pointForWithReason(
   rows: readonly PointRow[],
   order: Order,
-): PointRow | null {
-  if (!order.channel || !validDate(order.orderDate)) return null;
-  const name = normalizeProduct(order.productName);
-  return (
-    rows.find(
-      (row) =>
-        row.channel === order.channel &&
-        [row.product, ...row.kintone_names].some(
-          (alias) => normalizeProduct(alias) === name,
-        ) &&
-        row.start_date <= order.orderDate &&
-        (!row.end_date || order.orderDate <= row.end_date),
-    ) ?? null
+): { row: PointRow | null; reason: string | null; invalidConstruction: boolean } {
+  const noMatch = { row: null, reason: null, invalidConstruction: false };
+  if (!order.channel || !validDate(order.orderDate)) return noMatch;
+
+  const active = rows.filter(row =>
+    row.channel === order.channel &&
+    row.start_date <= order.orderDate &&
+    (!row.end_date || order.orderDate <= row.end_date),
   );
+  const matches = (name: string) => active.filter(row =>
+    [row.product, ...row.kintone_names].some(alias => normalizeProduct(alias) === name),
+  );
+  let candidates = matches(normalizeProduct(order.productName));
+  if (!candidates.length && order.masterProduct)
+    candidates = matches(normalizeProduct(order.masterProduct));
+
+  const typed = candidates.filter(row => row.construction_type != null);
+  if (!typed.length) return { ...noMatch, row: candidates[0] ?? null };
+
+  const construction = normalizeConstructionType(order.constructionType);
+  if (construction === null || construction === "不明") {
+    return {
+      row: null,
+      reason: construction === null ? "工事種別が空です" : `工事種別が分かりません（${order.constructionType?.trim()}）`,
+      invalidConstruction: true,
+    };
+  }
+  const row = typed.find(row => row.construction_type === construction) ?? null;
+  return { ...noMatch, row, reason: row ? null : `工事種別に対応するポイントがありません（${construction}）` };
 }
 export function overlapping(rows: readonly PointRow[], row: PointRow) {
   return rows.find(
@@ -88,11 +122,14 @@ export function overlapping(rows: readonly PointRow[], row: PointRow) {
       other.id !== row.id &&
       normalizeProduct(other.product) === normalizeProduct(row.product) &&
       other.channel === row.channel &&
+      (other.construction_type ?? null) === (row.construction_type ?? null) &&
       other.start_date <= (row.end_date ?? "9999-12-31") &&
       row.start_date <= (other.end_date ?? "9999-12-31"),
   );
 }
 export function validateRow(row: PointRow): string | null {
+  if (row.construction_type != null && !CONSTRUCTION_TYPES.includes(row.construction_type))
+    return "工事種別を確認してください。";
   if (
     typeof row.product !== "string" ||
     typeof row.channel !== "string" ||

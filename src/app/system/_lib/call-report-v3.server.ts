@@ -1,4 +1,5 @@
 import "server-only";
+import { CONSTRUCTION_FIELDS } from "@/lib/product-points";
 import { getAllRecords } from "@/lib/kintone/records";
 import { loadPoints } from "@/app/soil/product-points/server";
 import { creditApps, safeFetchCredit } from "../kanri/_lib/kanri-import.server";
@@ -111,7 +112,7 @@ export async function loadCallReportV3(client: PointClient, metrics: CallMetrics
     try {
       const token = process.env.KINTONE_KANRI_CUSTOMER_TOKEN;
       if (!token) throw new Error("顧客一覧の鍵なし");
-      const customer = await getAllRecords(10, token, `実績日 = "${metrics.from}" and 実績可否 in ("可")`, ["受注日", "実績日", "実績可否", "立ち上げ日", "管理会社回収日", "事業名", "B_リスト名", "商材名区分2", "m_product", "商材ステータス"]);
+      const customer = await getAllRecords(10, token, `実績日 = "${metrics.from}" and 実績可否 in ("可")`, ["受注日", "実績日", "実績可否", "立ち上げ日", "管理会社回収日", "事業名", "B_リスト名", "商材名区分2", "m_product", "商材ステータス", ...CONSTRUCTION_FIELDS]);
       orders.push(...reportOrders(customer, metrics.from));
     } catch { warnings.push("⚠顧客一覧を読めませんでした（ポイントは読めた分のみ）"); }
     const credit = await Promise.all(creditApps().map(app => safeFetchCredit(app, metrics.from, { report: true })));

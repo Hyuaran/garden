@@ -9,7 +9,13 @@ export async function loadKanriPoints(month: string) {
         return admin.from("system_kanri_point_master").select("product,kintone_names,category,coefficient,unit_price,sort_order,active").eq("active", true).order("sort_order", { ascending: true });
     try {
         const { start, end } = monthRange(month + "-01");
-        return { data: soilPointMasters((await loadPoints(admin)).filter(r => r.start_date <= end && (!r.end_date || r.end_date >= start))), error: null };
+        const rows = (await loadPoints(admin)).filter(row => row.start_date <= end);
+        const masters = soilPointMasters(rows.filter(row => !row.end_date || row.end_date >= start));
+        // 実績月より前に受注した案件も受注日当時の点数で判定する。
+        for (const master of masters) {
+            master.soilRows = rows.filter(row => row.product === master.product);
+        }
+        return { data: masters, error: null };
     }
     catch (error) {
         return { data: null, error };

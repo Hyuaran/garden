@@ -1,4 +1,4 @@
-import { pointFor, type PointRow } from "@/lib/product-points";
+import { pointForWithReason, type PointRow } from "@/lib/product-points";
 import { extractPointOrder } from "@/app/system/_lib/call-report-v3";
 import { fieldValue, type KanriSourceRow } from "./kanri-core";
 import type { KanriPointMaster } from "./calc/kanri-sheet";
@@ -46,22 +46,39 @@ export function unknownKanriChannels(rows: KanriSourceRow[], month: string) {
         message: `獲得方法が分からない受注（白地で数えた）：${business === "事業名なし" ? business : `事業名${business}`} ${count}件`,
     }));
 }
-export function matchedKanriOrders(rows: KanriSourceRow[], points: KanriPointMaster[], month: string) {
+function resolveKanriOrders(rows: KanriSourceRow[], points: KanriPointMaster[], month: string) {
     const table = points.flatMap(p => p.soilRows ?? []);
-    return kanriOrders(rows, month).flatMap(item => {
-        const find = (order: typeof item.order) => pointFor(table, order) ?? (order.masterProduct ? pointFor(table, { ...order, productName: order.masterProduct }) : null);
-        // 受注日の時点で表に行が無い（例：受注日 10/30・実績日 11/2。付与ポイント表は 2026-11-01 から）ときは実績日の時点の行で当てる
-        const point = find(item.order) ?? find({ ...item.order, orderDate: item.date });
-        return point ? [{ ...item, point }] : [];
+    return kanriOrders(rows, month).map(item => {
+        const result = pointForWithReason(table, item.order);
+        // 受注日の表に該当行が無いときは実績日の表を見る。
+        const resolved = result.row || result.reason
+            ? result
+            : pointForWithReason(table, { ...item.order, orderDate: item.date });
+        return { ...item, ...resolved };
     });
 }
+export function matchedKanriOrders(rows: KanriSourceRow[], points: KanriPointMaster[], month: string) {
+    return resolveKanriOrders(rows, points, month).flatMap(({ row, source, date, order, unknownBusiness, team }) =>
+        row ? [{ source, date, order, unknownBusiness, team, point: row }] : [],
+    );
+}
 export function missingKanriProducts(rows: KanriSourceRow[], points: KanriPointMaster[], month: string) {
-    if (month < "2026-11")
-        return [];
-    const matched = new Set(matchedKanriOrders(rows, points, month).map(i => i.source));
+    if (month < "2026-11") return [];
     const missing = new Map<string, number>();
-    for (const item of kanriOrders(rows, month))
-        if (!matched.has(item.source))
+    let invalidConstruction = 0;
+    for (const item of resolveKanriOrders(rows, points, month)) {
+        if (item.invalidConstruction) invalidConstruction++;
+        else if (!item.row)
             missing.set(item.order.productName, (missing.get(item.order.productName) ?? 0) + 1);
-    return [...missing].map(([product, count]) => ({ code: "point_product_missing" as const, message: `ポイント表に無い商材：${product} ${count}件` }));
+    }
+    return [
+        ...[...missing].map(([product, count]) => ({
+            code: "point_product_missing" as const,
+            message: `ポイント表に無い商材：${product} ${count}件`,
+        })),
+        ...(invalidConstruction ? [{
+            code: "point_construction_missing" as const,
+            message: `要確認（工事種別なし）${invalidConstruction} 件`,
+        }] : []),
+    ];
 }

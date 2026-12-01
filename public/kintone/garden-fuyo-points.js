@@ -7,7 +7,7 @@
 
   var output = '付与件数';
   var tossOutput = 'トス付与件数_Garden';
-  var changes = ['商材名区分2', '事業名', 'B_リスト名', '実績日', '受注日'];
+  var changes = ['商材名区分2', '事業名', 'B_リスト名', '実績日', '受注日', 'ドロップダウン_39', 'm_work_type'];
 
   function buildQuery(record) {
     function value(code) {
@@ -19,11 +19,19 @@
     if (!record[output] || !(product || master) || !date) { return null; }
     return new URLSearchParams({
       product: product, master: master, business: value('事業名'),
-      list: value('B_リスト名'), date: date
+      list: value('B_リスト名'), date: date,
+      construction: value('ドロップダウン_39') || value('m_work_type')
     }).toString();
   }
 
   function applyResult(record, result, name) {
+    if (result.reason) {
+      record[output].value = '';
+      if (record[tossOutput]) { record[tossOutput].value = ''; }
+      return result.reason === '工事種別が空です'
+        ? '工事種別が空です。入力してください（docomo光は工事種別で点数が変わります）'
+        : result.reason;
+    }
     if (Number.isFinite(result.points)) {
       record[output].value = String(result.points);
       // トス分が無い商材・獲得方法も空欄にせず 0 を入れる（AP付与件数＝付与件数−トス付与件数）。

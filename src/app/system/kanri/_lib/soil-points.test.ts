@@ -100,3 +100,18 @@ it("配信と同じマスタ補完・キャンセル除外と、クレカの旧�
   expect(grid.productColumns.filter(column=>column.product==="カード")).toHaveLength(1);
   expect(grid.rows[0].totalPoints).toBe(0.5);
 });
+
+it("管理表では工事種別なし・不明の受注を加算せず注意書きを出す", () => {
+    const valid = source("2026-12-02");
+    valid.payload.m_work_type = { value: "新設 流用" };
+    const empty = source("2026-12-03");
+    const unknown = source("2026-12-04");
+    unknown.payload.ドロップダウン_39 = { value: "未分類" };
+    unknown.payload.m_work_type = { value: "新規" };
+    const grid = calculateKanriSheet({
+        ...input, yearMonth: "2026-12", sourceRows: [valid, empty, unknown],
+        points: soilPointMasters([row({ construction_type: "新規", total_points: 1.4 })]),
+    });
+    expect(grid.totals.all.points).toBe(1.4);
+    expect(grid.warnings).toEqual([{ code: "point_construction_missing", message: "要確認（工事種別なし）2 件" }]);
+});
