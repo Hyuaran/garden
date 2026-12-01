@@ -209,7 +209,8 @@ export async function hireCandidate({db,userId}: Context, id: string, prepare = 
     checked(await db.rpc("create_haken_from_hire", { p_candidate: id, p_employee: employee.employee_id, p_actor: userId }));
   }
   // The existing sync defaults new employees to COMP-001; apply the selected company.
-  checked(await db.from("root_employees").update({company_id:c.company_id,name:[c.last_name,c.first_name].filter(Boolean).join(" "),birthday:c.birthday || null}).eq("employee_id",employee!.employee_id));
+  // カナも写す（前は抜けていて、従業員マスタのカナが空になっていた・2026-12-01）
+  checked(await db.from("root_employees").update({company_id:c.company_id,name:[c.last_name,c.first_name].filter(Boolean).join(" "),name_kana:[c.last_name_kana,c.first_name_kana].filter(Boolean).join("　"),birthday:c.birthday || null}).eq("employee_id",employee!.employee_id));
   await done();
   await persist({employee_id:employee!.employee_id,status:"hired",...(c.employment_type === "派遣" ? {checklist:{...c.checklist,...Object.fromEntries(["contract","nda","emergency"].map(key=>[`${key}_not_required`,{checked_at:new Date().toISOString(),checked_by:userId}]))}} : {})});
   return c;

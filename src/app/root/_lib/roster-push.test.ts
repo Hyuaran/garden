@@ -159,3 +159,10 @@ it('merges only changed categories, preserving unknown and nested fields',async(
   expect(mergeProfileChanges({sub_account:{bank_name:'楽天銀行',branch_code:'123'}},{sub_account:{branch_code:'456'}})).toEqual({sub_account:{bank_name:'楽天銀行',branch_code:'456'}});
   expect(validProfileChanges({employment:{salary_system:'forbidden'}})).toBe(false);
 });
+
+// 名簿の「姓名カナ」は姓カナ＋名カナから作られる欄なので、カナも姓と名に分けて送る（2026-12-01）
+it('splits name_kana into 姓カナ and 名カナ', () => {
+  const { record } = mapEmployeeToRosterRecord({ employee_id: 'EMP-1', name: '籔 僚太', name_kana: 'ヤブ　リョウタ', is_active: false, termination_date: '2026-11-30' }, {});
+  expect(record['従業員名_姓カナ']).toEqual({ value: 'ヤブ' });
+  expect(record['従業員名_名カナ']).toEqual({ value: 'リョウタ' });
+});

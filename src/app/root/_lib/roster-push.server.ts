@@ -96,7 +96,8 @@ export function mapEmployeeToRosterRecord(employee: Payload, profiles: Record<st
   for (const [key, code] of Object.entries({ name:'従業員名_姓名',name_kana:'従業員名_姓名カナ',birthday:'生年月日',hire_date:'入社日',termination_date:'退職日',kot_employee_id:'打刻ID',email:'メールアドレス' })) put(code, employee[key]);
   put('雇用形態', employee.employment_type === 'outsource' ? 'パートナー' : employee.employment_type);
   put('従業員ステータス', employee.is_active === false || isRetiredByDate(employee.termination_date as string | null) ? '退職済み' : '在籍中');
-  for (const [key, codes] of [['name',['従業員名_姓','従業員名_名']]] as const) {
+  // 名簿の「姓名カナ」は姓カナ＋名カナから自動で作られる欄なので、カナも姓と名に分けて書く（2026-12-01）
+  for (const [key, codes] of [['name',['従業員名_姓','従業員名_名']], ['name_kana',['従業員名_姓カナ','従業員名_名カナ']]] as const) {
     const parts = String(employee[key] ?? '').trim().split(/[\s　]+/);
     if (parts.length === 2) { put(codes[0], parts[0]); put(codes[1], parts[1]); }
   }
