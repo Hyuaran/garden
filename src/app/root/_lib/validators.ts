@@ -173,8 +173,10 @@ export function validateEmployee(em: Employee): FieldErrors {
   if (!/^EMP-\d{4,}$/.test(em.employee_id)) e.employee_id = "EMP-XXXX 形式";
   if (!em.employee_number.trim()) e.employee_number = "必須";
   if (!em.name.trim()) e.name = "必須";
-  if (!em.name_kana.trim()) e.name_kana = "必須";
-  else if (!isKatakana(em.name_kana)) e.name_kana = "全角カタカナのみ";
+  // 退職日が入っている人（短期のアルバイト・派遣など）は、氏名カナ・メールが無くても退職処理だけはできるようにする（2026-12-01 東海林さん）
+  const contactRequired = isEmployeeBankRequired(em);
+  if (contactRequired && !em.name_kana.trim()) e.name_kana = "必須";
+  else if (em.name_kana.trim() && !isKatakana(em.name_kana)) e.name_kana = "全角カタカナのみ";
   if (!em.company_id) e.company_id = "必須";
   if (!em.employment_type) e.employment_type = "必須";
   else if (
@@ -199,8 +201,8 @@ export function validateEmployee(em: Employee): FieldErrors {
   ) {
     e.termination_date = "入社日より前にはできません";
   }
-  if (!em.email.trim()) e.email = "必須";
-  else if (!isEmail(em.email)) e.email = "メール形式（例: name@example.com）";
+  if (contactRequired && !em.email.trim()) e.email = "必須";
+  else if (em.email.trim() && !isEmail(em.email)) e.email = "メール形式（例: name@example.com）";
   const bankRequired = isEmployeeBankRequired(em);
   if (bankRequired && !em.bank_name.trim()) e.bank_name = "必須";
   if ((bankRequired || em.bank_code.trim()) && !isDigits(em.bank_code, 4)) e.bank_code = "半角数字4桁";

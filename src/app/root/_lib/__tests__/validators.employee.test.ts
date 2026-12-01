@@ -263,10 +263,27 @@ describe("validateEmployee — 退職時の口座任意化", () => {
   });
 
   it.each([
-    "employee_id", "employee_number", "company_id", "name", "name_kana", "email",
+    "employee_id", "employee_number", "company_id", "name",
     "employment_type", "salary_system_id", "insurance_type", "hire_date",
   ] as const)("退職日があっても%sの必須検証を維持する", field => {
     expect(validateEmployee(baseEmployee({ ...blankBank, termination_date: "2026-06-30", [field]: "" }))[field]).toBeDefined();
+  });
+
+  // 短期のアルバイト・派遣はカナ・メールが無いことが多い。退職処理だけはできるようにする（2026-12-01 東海林さん）
+  it("退職日があれば氏名カナ・メールが空でも保存できる", () => {
+    expect(validateEmployee(baseEmployee({ ...blankBank, termination_date: "2026-11-30", name_kana: "", email: "" }))).toEqual({});
+  });
+
+  it("在籍者は氏名カナ・メールが必須のまま", () => {
+    const errors = validateEmployee(baseEmployee({ name_kana: "", email: "" }));
+    expect(errors.name_kana).toBe("必須");
+    expect(errors.email).toBe("必須");
+  });
+
+  it("退職者でも入っている氏名カナ・メールの形は確かめる", () => {
+    const errors = validateEmployee(baseEmployee({ ...blankBank, termination_date: "2026-11-30", name_kana: "やまだ", email: "abc" }));
+    expect(errors.name_kana).toBe("全角カタカナのみ");
+    expect(errors.email).toBe("メール形式（例: name@example.com）");
   });
 
   it("入社日より前の退職日は引き続き拒否する", () => {

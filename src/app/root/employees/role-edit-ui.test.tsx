@@ -441,9 +441,11 @@ describe("Garden権限の編集UI", () => {
       expect(screen.queryByText("必須")).not.toBeInTheDocument();
       expect(document.querySelectorAll('[aria-invalid="true"]')).toHaveLength(0);
       expect(screen.queryByText(VALIDATION_ERROR_BANNER)).not.toBeInTheDocument();
-      for (const label of ["従業員ID", "社員番号", "所属法人", "氏名", "氏名カナ", "メールアドレス", "雇用形態", "給与体系", "社会保険区分", "入社日"]) {
+      for (const label of ["従業員ID", "社員番号", "所属法人", "氏名", "雇用形態", "給与体系", "社会保険区分", "入社日"]) {
         expect(screen.getByLabelText(`${label}＊`, { exact: true })).toBeInTheDocument();
       }
+      // 退職日があれば氏名カナ・メールは必須でなくなる（2026-12-01）
+      for (const label of ["氏名カナ", "メールアドレス"]) expect(hasRequiredMark(label)).toBe(false);
       mocks.fetchEmployees.mockResolvedValue([{ ...employeeWithoutBank, termination_date: "2026-06-30" }]);
       fireEvent.click(screen.getByRole("button", { name: "保存" }));
       await waitFor(() => expect(mocks.upsertEmployee).toHaveBeenCalledTimes(1));
