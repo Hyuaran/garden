@@ -2,7 +2,7 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState } from "react";
-import { BarController, BarElement, CategoryScale, Chart as ChartJS, Legend, LinearScale, LineController, LineElement, PointElement, Tooltip, type ChartData } from "chart.js";
+import { type Plugin, BarController, BarElement, CategoryScale, Chart as ChartJS, Legend, LinearScale, LineController, LineElement, PointElement, Tooltip, type ChartData } from "chart.js";
 import { Chart } from "react-chartjs-2";
 import StickyTable from "@/app/system/_components/StickyTable/useStickyTable";
 import { accountAxes, accountDisplayName, corporationName } from "@/lib/bud/mf/corporations";
@@ -17,6 +17,23 @@ const yen = (value: number) => value.toLocaleString("ja-JP") + " 円";
 const headers = ["締め日", "グループ合計", "前月との差"];
 type Amount = { value: number | null; partial: boolean };
 type Axis = "corp" | "bank";
+
+// 文字の大きさの切り替えで画面全体に拡大率（html の zoom）がかかると、グラフ部品のマウス位置の計算がずれる
+// （右へ行くほど離れた月の点が光る・2026-12-01）。画面上の位置と見た目の幅から、グラフの中の位置を計算し直す
+const zoomAwarePointer: Plugin = {
+  id: "zoomAwarePointer",
+  beforeEvent(chart, args) {
+    const event = args.event;
+    const native = event.native as MouseEvent | null;
+    if (!native || typeof native.clientX !== "number") return;
+    const rect = chart.canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    event.x = (native.clientX - rect.left) * chart.width / rect.width;
+    event.y = (native.clientY - rect.top) * chart.height / rect.height;
+    const area = chart.chartArea;
+    args.inChartArea = event.x >= area.left && event.x <= area.right && event.y >= area.top && event.y <= area.bottom;
+  },
+};
 
 function sum(values: (number | null)[]): Amount {
   const known = values.filter(value => value !== null);
@@ -73,7 +90,7 @@ function TrendChart({ dates, labels, grouped, totals }: {
         {labels.map((label, i) => <span key={label} data-chart-color
           style={{ color: `var(--series-${(i % 7) + 1})` }} />)}
       </span>
-      {ink && <Chart type="bar" data={data} role="img" aria-label="締め日ごとの残高とグループ合計"
+      {ink && <Chart type="bar" data={data} plugins={[zoomAwarePointer]} role="img" aria-label="締め日ごとの残高とグループ合計"
         options={{
           responsive: true, maintainAspectRatio: false, animation: false,
           interaction: { mode: "index", intersect: false },
