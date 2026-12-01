@@ -104,6 +104,8 @@
   block-size: 1.5rem;
   padding: 0 .15rem;
 }
+.stepDate { display: block; inline-size: 100%; max-inline-size: 8rem; justify-self: center; }
+.stepDateShort, .stepDateShortText { display: none; }
 .flowException { align-self: center; padding-inline-start: .4rem; }
 .photoCategory { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .photoCategory button {
@@ -213,6 +215,17 @@
 
 @container kanden-entry (width < 540px) {
   .flow, .flow:has(.flowException) { --arrow: 5px; }
+  /* スマホの幅：日付は「26/04/01」で見せ、透明にした日付の欄を上に重ねて押せるようにする */
+  .stepDate { position: relative; }
+  .stepDateShort {
+    display: block; box-sizing: border-box; block-size: 1.5rem; line-height: calc(1.5rem - 2px);
+    border: 1px solid var(--entry-border); border-radius: 6px; background: var(--card);
+    color: var(--ink); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  .stepDate input[type="date"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .stepDate:focus-within .stepDateShort { outline: 2px solid var(--teal); outline-offset: 1px; }
+  .stepDateFull { display: none; }
+  .stepDateShortText { display: inline; }
   .step > span, .step input[type="date"] { font-size: 10px; }
   .step input[type="date"]::-webkit-calendar-picker-indicator { margin: 0; padding: 0; }
   .flowException { padding-inline-start: .2rem; }

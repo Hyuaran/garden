@@ -14,6 +14,11 @@ const steps = [
   [null, "完了", "完了", ""],
 ] as const;
 
+// スマホの幅では日付の欄が狭いので「26/04/01」の形で見せる（押すと今までどおり日付を選べる・2026-12-01）
+export function shortDate(date: string) {
+  return `${date.slice(2, 4)}/${date.slice(5, 7)}/${date.slice(8, 10)}`;
+}
+
 export default function EntryFlow({ draft, paidOn, status, progress, specsReady, canEdit, setDraft }: {
   draft: EntryDraft; paidOn: string | null; status: OrderStatus; progress: OrderStatus; specsReady: boolean;
   canEdit: boolean; setDraft: (draft: EntryDraft) => void;
@@ -27,9 +32,12 @@ export default function EntryFlow({ draft, paidOn, status, progress, specsReady,
       return <div key={waiting} className={styles.step} data-passed={finished || index < current}
         data-waiting-specs={key === "specs_on"} aria-current={index === current ? "step" : undefined}>
         <strong>{finished ? done : waiting}</strong>
-        {key === "paid_on" ? <span>{date ?? "―"}</span> : key &&
-          <TextField type="date" aria-label={label} value={date ?? ""} disabled={!canEdit}
-            onChange={event => setDraft({ ...draft, [key]: event.target.value || null })} />}
+        {key === "paid_on" ? <span><span className={styles.stepDateFull}>{date ?? "―"}</span><span className={styles.stepDateShortText}>{date ? shortDate(date) : "―"}</span></span> : key &&
+          <label className={styles.stepDate}>
+            <span className={styles.stepDateShort} aria-hidden="true">{date ? shortDate(date) : "--/--/--"}</span>
+            <TextField type="date" aria-label={label} value={date ?? ""} disabled={!canEdit}
+              onChange={event => setDraft({ ...draft, [key]: event.target.value || null })} />
+          </label>}
       </div>;
     })}
     {exception && <div className={styles.flowException}><StatusBadge>{exception}</StatusBadge></div>}
