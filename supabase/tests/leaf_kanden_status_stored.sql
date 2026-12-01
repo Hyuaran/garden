@@ -46,7 +46,7 @@ begin
     = entry_count + 2, 'entry count uses stored status';
   assert public.leaf_kanden_entry_page('エントリー待ち', query, false)#>>'{rows,0,4}'
     = 'エントリー待ち', 'entry row uses stored status';
-  assert public.leaf_kanden_case_page(2099, 'active', query, true)#>>'{rows,0,progress}'
+  assert public.leaf_kanden_case_page(2099, 'エントリー待ち', query, true)#>>'{rows,0,progress}'
     = 'エントリー待ち', 'case row uses stored status';
 
   update public.leaf_kanden_photos set category = '受領' where id = photo_id;

@@ -33,7 +33,7 @@ begin
   assert (first_page->>'total')::integer = 1, 'filter finds a row outside the first page';
 
   query := jsonb_set(jsonb_set(query, '{filters}', '{}'), '{sort,id}', '"kanri_no"');
-  cases := public.leaf_kanden_case_page(2099, 'active', jsonb_set(query, '{page}', '2'), true);
+  cases := public.leaf_kanden_case_page(2099, '入金待ち', jsonb_set(query, '{page}', '2'), true);
   assert jsonb_array_length(cases->'rows') = 1, 'case list is paginated';
   assert cases#>>'{rows,0,kanri_no}' = '987544051', 'case list sorts before paging';
   assert cases#>>'{rows,0,invoice_sent_on}' = '2099-04-04', 'invoice date in case list';

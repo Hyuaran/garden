@@ -1,14 +1,14 @@
 import type { TableQuery } from "@/app/system/_components/DataTable/DataTable";
-import { ORDER_STATUSES, type OrderStatus, type StatusInput } from "@/lib/leaf-kanden/status";
+import { type OrderStatus, type StatusInput } from "@/lib/leaf-kanden/status";
 
+import type { KandenCounts, KandenTab } from "@/lib/leaf-kanden/tabs";
 import type { PaymentSummary } from "../PaymentDetails";
 import type { SalesApplyCode } from "./sales";
 
 export const ENTRY_TITLE = "関電 事務入力";
 export const ENTRY_SCOPE = "leaf-kanden-entry";
-export const ENTRY_TABS = ["一覧", ...ORDER_STATUSES.filter(status => status !== "保留")] as const;
-export type EntryTab = typeof ENTRY_TABS[number];
-export const DEFAULT_ENTRY_TAB = "エントリー待ち";
+export const SEARCH_RESULTS_TAB = "search";
+export type EntryTab = KandenTab | typeof SEARCH_RESULTS_TAB;
 export type SearchRequest = Record<string, string>;
 export type SearchRefinement = { mode: "constrain" | "extend"; requests: SearchRequest[] };
 export type EntryQuery = TableQuery & { requests?: SearchRequest[]; refinements?: SearchRefinement[] };
@@ -46,13 +46,14 @@ export type EntryDraft = Record<TextKey, string | null> & Record<BooleanKey, boo
   sw_month: number | null;
 };
 export type EntryRow = [id: string, number: string | null, name: string | null, date: string | null,
-  tab: EntryTab, invoice: string | null, sales?: string | null,
+  tab: KandenTab, invoice: string | null, sales?: string | null,
   month?: string | null, mailed?: string | null, reason?: string | null];
 export type EntryList = {
   rows: EntryRow[];
   total: number;
   page: number;
-  counts: Partial<Record<EntryTab, number>> | null;
+  counts: KandenCounts | null;
+  urgentCounts?: KandenCounts | null;
   updatedAt: string | null;
   options: (Record<typeof choiceFields[number][0], string[] | null> & { reason?: string[]; sales_name?: string[]; month?: string[] }) | null;
 };
@@ -60,6 +61,7 @@ export type EntryRecord = EntryDraft & StatusInput & {
   id: string;
   submission_id: string | null;
   kanri_no_raw?: string | null;
+  computed_status?: OrderStatus;
   completed_on?: string | null;
   application_fields?: Partial<Pick<EntryDraft, typeof applicationFields[number]>>;
   garden_updated_at: string | null;

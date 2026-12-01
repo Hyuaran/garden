@@ -1,13 +1,5 @@
 import type { TableQuery } from "@/app/system/_components/DataTable/DataTable";
-
-export const CASE_TABS = [
-  { key: "active", label: "進行中" },
-  { key: "completed", label: "完了" },
-  { key: "cancelled", label: "キャンセル" },
-] as const;
-
-export type CaseTab = typeof CASE_TABS[number]["key"];
-export type KandenTab = CaseTab | "forms";
+import type { KandenCounts, KandenTab } from "@/lib/leaf-kanden/tabs";
 
 export type CaseRow = {
   id: string;
@@ -25,29 +17,25 @@ export type CaseRow = {
   sales_name: string | null;
   clerk_name: string | null;
   photo_count: number;
+  urgent_sw: boolean | null;
+  sw_month: number | null;
 };
 
 export type CaseList = {
   hasOrders: boolean;
   updatedAt: string | null;
   years: number[] | null;
-  counts: Record<CaseTab, number> | null;
+  counts: KandenCounts | null;
+  urgentCounts?: KandenCounts | null;
   rows: CaseRow[];
   options: { cancel_reason: string[] } | null;
   total: number;
   page: number;
   withPhotos: number;
-  intake?: IntakeRow[];
-  intakeTotal?: number;
-  intakeUpdatedAt?: string | null;
 };
 
-export function caseQuery(tab: KandenTab, search = ""): TableQuery {
-  return { page: 1, search, sort: { id: tab === "forms" ? "submitted_at" : "ordered_on", direction: "desc" }, filters: {} };
-}
-
-export function caseTab(value: unknown): CaseTab {
-  return CASE_TABS.find(tab => tab.key === value)?.key ?? "active";
+export function caseQuery(search = ""): TableQuery {
+  return { page: 1, search, sort: { id: "ordered_on", direction: "desc" }, filters: {} };
 }
 
 export function fiscalYear(today: Date) {
@@ -88,5 +76,3 @@ const RETRY_LATER = "時間をおいてもう一度お試しください。続�
 export const CASE_LIST_ERROR = `関電の案件一覧を読み込めませんでした。${RETRY_LATER}`;
 export const CASE_DETAIL_ERROR = `案件の詳細を読み込めませんでした。${RETRY_LATER}`;
 export const CASE_PHOTO_ERROR = `写メを読み込めませんでした。${RETRY_LATER}`;
-
-export type IntakeRow = Omit<import("@/lib/leaf-kanden/submissions").Submission, "set_id" | "kanri_no_raw" | "note" | "updated_at">;

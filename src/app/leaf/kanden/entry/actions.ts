@@ -9,7 +9,8 @@ import { LEGACY_CANCEL_REASON, orderStatus } from "@/lib/leaf-kanden/status";
 import { supplyPoint } from "@/lib/leaf-kanden/supply-point";
 import { isEmployeeActive } from "@/lib/auth/employee-access";
 import type { EntryTab, EntryQuery, EntryDetail, EntryDraft, EntryTarget, SaveMode, SupplyKey } from "./entry";
-import { ENTRY_TABS, applicationFields, booleanFields, dateFields, orderTextFields, serviceFields, textFields } from "./entry";
+import { KANDEN_TABS } from "@/lib/leaf-kanden/tabs";
+import { SEARCH_RESULTS_TAB, applicationFields, booleanFields, dateFields, orderTextFields, serviceFields, textFields } from "./entry";
 import { readEntryCalendar, readEntryHistory, readEntryList, readEntryListValues, readEntryPhotos, readEntryRecord, requireEntry, signEntryPhotos } from "./queries.server";
 import { matchSalesEmployee, normalizeSalesName } from "./sales";
 
@@ -81,7 +82,7 @@ export async function loadEntryList(tab: EntryTab, query: EntryQuery, counts = f
     await requireEntry();
     if (selection !== undefined && selection !== "first" && selection !== "last" &&
         (typeof selection !== "string" || !UUID.test(selection))) return { error: readError };
-    if (!ENTRY_TABS.includes(tab) || !Number.isSafeInteger(query?.page) || query.page < 1 || query.page > 1_000_000 ||
+    if ((tab === SEARCH_RESULTS_TAB ? !query?.requests : !KANDEN_TABS.includes(tab)) || !Number.isSafeInteger(query?.page) || query.page < 1 || query.page > 1_000_000 ||
         (query.requests !== undefined && !validRequests(query.requests)) ||
         (query.refinements !== undefined && (!query.requests || !Array.isArray(query.refinements) ||
           query.refinements.length > 10 || query.refinements.some(filter => !filter ||
@@ -132,7 +133,7 @@ async function readDetail(target: EntryTarget): ReturnType<typeof loadEntryDetai
       history,
       duplicates,
       draft,
-      status: orderStatus({ ...order, ...draft }),
+      status: order?.computed_status ?? orderStatus({ ...order, ...draft }),
       version: recordVersion(record),
       reason: order?.status === "保留" ? order.hold_reason : order?.status === "差し戻し" ? order.return_reason : order?.cancel_reason ?? null,
       photos: [],
@@ -143,7 +144,6 @@ async function readDetail(target: EntryTarget): ReturnType<typeof loadEntryDetai
     try {
       const photos = await readEntryPhotos(draft.kanri_no, intake?.set_id, false, order?.id);
       detail.hasSpecs = photos.some(photo => photo.category === "諸元");
-      detail.status = orderStatus({ ...order, ...draft }, detail.hasSpecs);
       detail.photos = await signEntryPhotos(photos, draft.kanri_no ?? target.id);
     } catch {
       detail.photoError = photoError;

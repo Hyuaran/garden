@@ -6,10 +6,12 @@ import SystemTabs from "@/app/system/_components/SystemTabs/SystemTabs";
 import DataTable, { type DataColumn } from "@/app/system/_components/DataTable/DataTable";
 import Modal from "@/app/system/_components/Modal/Modal";
 import UpdatedStamp, { UpdatedStampRow } from "@/app/system/_components/UpdatedStamp/UpdatedStamp";
-import { ActionButton, ActionRow, CheckboxField, FieldLabel, ResultMessage, StatusBadge, TextArea, TextField } from "@/app/system/forms/_components/form-kit";
+import { ActionButton, ActionRow, CheckboxField, FieldLabel, ResultMessage, TextArea, TextField } from "@/app/system/forms/_components/form-kit";
 import SalesIcon from "@/app/system/forms/kanden/SalesIcon";
 import { compressKandenPhoto } from "@/app/system/forms/kanden/photo-client";
 import { CLARITY_MASK } from "@/app/_lib/clarity-mask";
+import { DEFAULT_KANDEN_TAB, KANDEN_TABS, orderTab, type KandenTab } from "@/lib/leaf-kanden/tabs";
+import { TabCounts, UrgentBadge } from "../UrgentBadge";
 import { orderStatus } from "@/lib/leaf-kanden/status";
 import { normalizeKanriNo } from "@/lib/leaf-kanden/kanri-no";
 import { supplyPoint, type CalendarDay } from "@/lib/leaf-kanden/supply-point";
@@ -18,7 +20,7 @@ import PaymentDetails from "../PaymentDetails";
 import CasePhotos from "../CasePhotos";
 import { checkEntryDuplicates, loadEntryDetail, loadEntryList, saveEntry } from "./actions";
 import { commitEntrySpecs, prepareEntrySpecs } from "./specs-actions";
-import { DEFAULT_ENTRY_TAB, ENTRY_TABS, ENTRY_TITLE, PHOTO_CATEGORIES, dateFields, entryQuery, serviceFields, type EntryDetail,
+import { SEARCH_RESULTS_TAB, ENTRY_TITLE, PHOTO_CATEGORIES, dateFields, entryQuery, serviceFields, type EntryDetail,
   type EntryList, type EntryPhoto, type EntryQuery, type EntryRow, type EntryTab, type PhotoCategory, type SaveMode, type SearchRefinement } from "./entry";
 import EntryFlow from "./EntryFlow";
 import { saveEntryPhotoCategory } from "./photo-actions";
@@ -59,16 +61,18 @@ const firstCategory = (detail: EntryDetail | null) => {
 const displayError = "案件を読み込めませんでした。もう一度お試しください。";
 
 export default function EntryScreen({ list: initialList, initialQuery = entryQuery, calendar: initialCalendar, today,
-  initialDetail = null, initialError = "", viewerId = "" }: {
+  initialTab = DEFAULT_KANDEN_TAB, initialId, initialDetail = null, initialError = "", viewerId = "" }: {
   list: EntryList | null; initialQuery?: EntryQuery; calendar: CalendarDay[] | null; today: string;
+  initialTab?: KandenTab; initialId?: string;
   initialDetail?: EntryDetail | null; initialError?: string; viewerId?: string;
 }) {
   const [list, setList] = useState(initialList);
   const [calendar, setCalendar] = useState(initialCalendar);
   const [query, setQuery] = useState(initialQuery);
-  const [tab, setTab] = useState<EntryTab>(DEFAULT_ENTRY_TAB);
-  const [pendingTab, setPendingTab] = useState<EntryTab | null>(null);
-  const [selectedId, setSelectedId] = useState(initialList?.rows[0]?.[0] ?? null);
+  const [tab, setTab] = useState<EntryTab>(initialTab);
+  const [statusTab, setStatusTab] = useState(initialTab);
+  const [searchResults, setSearchResults] = useState<{ query: EntryQuery; total: number } | null>(null);
+  const [selectedId, setSelectedId] = useState(initialId ?? initialList?.rows[0]?.[0] ?? null);
   const [loaded, setLoaded] = useState(initialDetail);
   const [draft, setDraft] = useState(initialDetail?.draft ?? null);
   const [category, setCategory] = useState<typeof categories[number]>(firstCategory(initialDetail));
@@ -100,7 +104,7 @@ export default function EntryScreen({ list: initialList, initialQuery = entryQue
   const rows = list?.rows ?? [];
   const pages = Math.max(1, Math.ceil((list?.total ?? 0) / 50));
   const selectedIndex = rows.findIndex(row => row[0] === selectedId);
-  const showList = tab === "一覧" && !selectedId;
+  const showList = tab === SEARCH_RESULTS_TAB && !selectedId;
   const blocked = saving || listBusy || busy;
   const canEdit = !!draft && !blocked;
   const photos = loaded?.photos.filter(photo => category === "すべて" || photo.category === category) ?? [];
@@ -124,7 +128,7 @@ export default function EntryScreen({ list: initialList, initialQuery = entryQue
   const canResume = loaded?.status === "差し戻し" || loaded?.status === "保留";
   const copyKeys = searchSections.flatMap(section => section.fields.map(([key]) => key));
   const columnsWithOptions = columns.map(column => {
-    const values = column.id === "status" ? ENTRY_TABS.filter(value => value !== "一覧")
+    const values = column.id === "status" ? KANDEN_TABS
       : list?.options?.[column.id as "sales_name" | "month" | "reason"];
     return values?.length ? { ...column, filterOptions: values.map(value => ({ value, label: value || "（空白）" })) } : column;
   });
@@ -185,12 +189,15 @@ export default function EntryScreen({ list: initialList, initialQuery = entryQue
       const incoming = result.list;
       if (result.calendar !== undefined) setCalendar(result.calendar);
       setList(previous => ({ ...incoming, counts: incoming.counts ?? previous?.counts ?? null,
+        urgentCounts: incoming.urgentCounts ?? previous?.urgentCounts ?? null,
         options: incoming.options ?? previous?.options ?? null,
         updatedAt: options.counts ? incoming.updatedAt : previous?.updatedAt ?? null }));
       setQuery({ ...nextQuery, page: incoming.page });
       setTab(nextTab);
+      if (nextTab === SEARCH_RESULTS_TAB) setSearchResults({ query: { ...nextQuery, page: incoming.page }, total: incoming.total });
+      else setStatusTab(nextTab);
       if (options.pick || options.currentId) display(result.detailId ?? null, result.selectedDetail);
-      else if (nextTab === "一覧" && tab !== "一覧") display(null);
+      else if (nextTab === SEARCH_RESULTS_TAB && tab !== SEARCH_RESULTS_TAB) display(null);
       return incoming;
     } catch {
       if (request === serial.current) setError(displayError);
@@ -229,7 +236,7 @@ export default function EntryScreen({ list: initialList, initialQuery = entryQue
       const following = next && selectedIndex >= 0 ? rows[selectedIndex + 1]?.[0] : undefined;
       const boundary = next && !following && selectedIndex >= 0 && query.page < pages;
       // An advanced record leaves its status tab, so the next record can move onto this page.
-      const nextPage = boundary && (tab === "一覧" || result.status === tab) ? query.page + 1 : query.page;
+      const nextPage = boundary && (tab === SEARCH_RESULTS_TAB || orderTab(result.status) === tab) ? query.page + 1 : query.page;
       const refreshed = await readList(tab, { ...query, page: nextPage }, {
         counts: true, currentId: boundary ? undefined : following ?? result.id,
         pick: boundary && nextPage !== query.page ? "first" : undefined,
@@ -344,14 +351,21 @@ export default function EntryScreen({ list: initialList, initialQuery = entryQue
       .flatMap(([key, value]) => value.trim() ? [[key, value.trim()]] : []))).filter(request => Object.keys(request).length);
     if (!criteria.length) { setError("検索条件を入力してください。"); return; }
     if (!canLeave()) return;
-    const destination = scope === "all" ? "一覧" : tab;
+    const destination = scope === "all" ? SEARCH_RESULTS_TAB : scope === "tab" ? statusTab : tab;
     const nextQuery: EntryQuery = scope === "constrain" || scope === "extend"
       ? { ...query, page: 1, refinements: [...(query.refinements ?? []), { mode: scope, requests: criteria }] }
       : { ...entryQuery, requests: criteria };
-    void readList(destination, nextQuery, destination === "一覧" ? {} : { pick: "first" }).then(result => {
+    void readList(destination, nextQuery, destination === SEARCH_RESULTS_TAB ? {} : { pick: "first" }).then(result => {
       if (!result) return;
-      if (destination === "一覧") display(null);
+      if (destination === SEARCH_RESULTS_TAB) display(null);
       setSearching(false);
+    });
+  }
+
+  function clearSearch() {
+    if (!canLeave()) return;
+    void readList(statusTab, entryQuery, { pick: "first" }).then(result => {
+      if (result) setSearchResults(null);
     });
   }
 
@@ -364,26 +378,31 @@ export default function EntryScreen({ list: initialList, initialQuery = entryQue
           if (blocked) return;
           void readList(tab, query, { counts: true, refresh: true,
             currentId: selectedId && (!draft || draft === loaded?.draft) ? selectedId : undefined,
-            pick: !selectedId && tab !== "一覧" ? "first" : undefined });
+            pick: !selectedId && tab !== SEARCH_RESULTS_TAB ? "first" : undefined });
         }} />
     </UpdatedStampRow>
     <SystemTabs aria-label="案件の状況" className={styles.statusTabs}>
-      {ENTRY_TABS.map(label => <button key={label} type="button" role="tab" aria-selected={(pendingTab ?? tab) === label} disabled={blocked}
+      {KANDEN_TABS.map(label => <button key={label} type="button" role="tab" aria-selected={tab === label} disabled={blocked}
         onClick={() => {
           if (label === tab || blocked || !canLeave()) return;
-          setPendingTab(label);
-          void readList(label, entryQuery, label === "一覧" ? {} : { pick: "first" }).then(result => {
+          void readList(label, entryQuery, { pick: "first" }).then(result => {
             if (result) { setSearching(false); setSuccess(""); }
-          }).finally(() => setPendingTab(null));
-        }}>{label}{label !== "一覧" && <StatusBadge muted>{count.format(list?.counts?.[label] ?? 0)}</StatusBadge>}</button>)}
+          });
+        }}>{label} <TabCounts total={list?.counts?.[label] ?? 0} urgent={list?.urgentCounts?.[label]} /></button>)}
+      {searchResults && <button type="button" role="tab" aria-selected={tab === SEARCH_RESULTS_TAB} disabled={blocked}
+        onClick={() => {
+          if (blocked || !canLeave()) return;
+          if (tab === SEARCH_RESULTS_TAB) { display(null); setSearching(false); }
+          else void readList(SEARCH_RESULTS_TAB, searchResults.query).then(result => { if (result) setSearching(false); });
+        }}>検索結果 {count.format(searchResults.total)}</button>}
     </SystemTabs>
     <div data-loading={listBusy} aria-busy={listBusy}>
+      <ResultMessage>{error || (!list && "案件一覧を読み込めませんでした。更新ボタンを押してください。")
+        || (!calendar && "供給開始カレンダーを読み込めませんでした。")}</ResultMessage>
       {!searching && !showList && draft && loaded && status && progress &&
         <EntryFlow draft={draft} paidOn={loaded.paidOn} status={status} progress={progress} canEdit={canEdit}
           specsReady={!!loaded.flow?.timetree_label?.trim() && loaded.flow.timetree_label.trim() !== "諸元待ち"}
           setDraft={setDraft} />}
-      <ResultMessage>{error || (!list && "案件一覧を読み込めませんでした。更新ボタンを押してください。")
-        || (!calendar && "供給開始カレンダーを読み込めませんでした。")}</ResultMessage>
       <ResultMessage success>{success}</ResultMessage>
       {searching ? <EntrySearch requests={requests} setRequests={setRequests} active={activeRequest} setActive={setActiveRequest}
         busy={blocked} canRefine={!!query.requests && (query.refinements?.length ?? 0) < 10}
@@ -391,7 +410,7 @@ export default function EntryScreen({ list: initialList, initialQuery = entryQue
         <>
           <ActionRow>
             <ActionButton disabled={blocked} onClick={() => setSearching(true)}>条件検索（Ctrl+F）</ActionButton>
-            {query.requests && <ActionButton disabled={blocked} onClick={() => void readList(tab, entryQuery)}>検索条件を解除</ActionButton>}
+            {query.requests && <ActionButton disabled={blocked} onClick={clearSearch}>検索条件を解除</ActionButton>}
           </ActionRow>
           <DataTable rows={rows} columns={columnsWithOptions} rowKey={rowKey} defaultSort={entryQuery.sort} pageSize={50}
             loading={blocked} remote={{ query, total: list?.total ?? 0, onChange: next => {
@@ -401,7 +420,7 @@ export default function EntryScreen({ list: initialList, initialQuery = entryQue
         </> : <>
           <div className={styles.toolbar}>
             <div className={styles.toolbarActions}>
-              {tab === "一覧" && <ActionButton disabled={blocked} onClick={() => { if (canLeave()) display(null); }}>一覧へ戻る</ActionButton>}
+              {tab === SEARCH_RESULTS_TAB && <ActionButton disabled={blocked} onClick={() => { if (canLeave()) display(null); }}>検索結果へ戻る</ActionButton>}
               <ActionButton disabled={!canEdit} onClick={() => setReasonMode("complete")}>完了処理</ActionButton>
               <ActionButton disabled={!canEdit} onClick={() => { setReason(""); setNotify(true); setReasonMode("return"); }}>差し戻し</ActionButton>
               <ActionButton disabled={!canEdit || !listValues} onClick={() => {
@@ -412,9 +431,7 @@ export default function EntryScreen({ list: initialList, initialQuery = entryQue
               }}><CopyIcon />リスト全項目転記</ActionButton>
               <ActionButton disabled={!canEdit} onClick={jumpToDiff}>→ 次の要確認（Enter）</ActionButton>
               <ActionButton disabled={blocked} onClick={() => setSearching(true)}>検索（Ctrl+F）</ActionButton>
-              {query.requests && <ActionButton disabled={blocked} onClick={() => {
-                if (canLeave()) void readList(tab, entryQuery, { pick: "first" });
-              }}>検索条件を解除</ActionButton>}
+              {(query.requests || searchResults) && <ActionButton disabled={blocked} onClick={clearSearch}>検索条件を解除</ActionButton>}
               <span aria-live="polite">レコード {selectedIndex < 0 ? "―" : count.format((query.page - 1) * 50 + selectedIndex + 1)} / {count.format(list?.total ?? 0)}</span>
               <ActionButton disabled={blocked || !rows.length || (selectedIndex === 0 && query.page === 1)} onClick={() => void move(-1)}>← 前へ（Ctrl+↑）</ActionButton>
               <ActionButton disabled={blocked || !rows.length || (selectedIndex === rows.length - 1 && query.page === pages)} onClick={() => void move(1)}>次へ（Ctrl+↓）→</ActionButton>
@@ -435,6 +452,7 @@ export default function EntryScreen({ list: initialList, initialQuery = entryQue
               <span>獲得営業担当　{sales?.name || draft.sales_name || "―"}</span>
               <span>社員番号　{sales?.number || "―"}</span>
               <span>部署　{sales?.department || "―"}</span>
+              {loaded.draft.urgent_sw && <UrgentBadge month={loaded.draft.sw_month} />}
               <span>申込コード　{applyCode || "―"}</span>
             </div>
             {!!loaded.related?.length && <div className={styles.banner}>関連案件

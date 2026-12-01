@@ -6,15 +6,17 @@ import { useRef, useState } from "react";
 import BoxSelect from "@/app/system/_components/BoxSelect/BoxSelect";
 import DataTable, { type DataColumn, type TableQuery } from "@/app/system/_components/DataTable/DataTable";
 import SystemBreadcrumb from "@/app/system/_components/SystemBreadcrumb/SystemBreadcrumb";
-import SystemTabs from "@/app/system/_components/SystemTabs/SystemTabs";
+import SystemTabs, { TabActionButton } from "@/app/system/_components/SystemTabs/SystemTabs";
 import UpdatedStamp, { UpdatedStampRow } from "@/app/system/_components/UpdatedStamp/UpdatedStamp";
-import { ActionButton, ResultMessage, StatusBadge } from "@/app/system/forms/_components/form-kit";
+import { ResultMessage } from "@/app/system/forms/_components/form-kit";
 import styles from "@/app/soil/soil.module.css";
 import { CLARITY_MASK } from "@/app/_lib/clarity-mask";
 import { LEAF_MENUS } from "../_constants/menus";
-import { CASE_DETAIL_ERROR, CASE_LIST_ERROR, CASE_TABS, caseListHref, caseQuery, type CaseList, type CaseRow, type KandenTab } from "./cases";
+import { CASE_DETAIL_ERROR, CASE_LIST_ERROR, caseListHref, caseQuery, type CaseList, type CaseRow } from "./cases";
 import { loadCaseList } from "./case-list-actions";
-import { FormIntake, PhotoPasswordSettings } from "./FormIntake";
+import { KANDEN_TABS, type KandenTab } from "@/lib/leaf-kanden/tabs";
+import { TabCounts, UrgentBadge } from "./UrgentBadge";
+import PhotoPasswordSettings from "./PhotoPasswordSettings";
 import CaseDialog from "./CaseDialog";
 import { loadCaseDetail } from "./actions";
 import detailStyles from "./case-dialog.module.css";
@@ -37,6 +39,10 @@ const columns: DataColumn<CaseRow>[] = rowFields.map(([id, label, type, align]) 
   id, label, type, align,
   value: row => id === "kanri_no" ? row.kanri_no ?? row.kanri_no_raw ?? "" : row[id] ?? "",
 }));
+columns.unshift({
+  id: "urgent_sw", label: "至急", type: "text", value: row => row.urgent_sw ? "至急SW" : "",
+  render: row => row.urgent_sw ? <UrgentBadge month={row.sw_month} /> : null,
+});
 columns.push({
   id: "photo_count", label: "写メ", type: "number", value: row => row.photo_count,
   render: row => <span className={row.photo_count ? detailStyles.count : detailStyles.zero}>{row.photo_count}</span>,
@@ -44,26 +50,24 @@ columns.push({
 
 const formatCount = new Intl.NumberFormat("ja-JP");
 
-export default function KandenCases({ list: initialList, year, currentYear, tab, search, firstIntakeYear, settingsAllowed, linkedOrder }: {
+export default function KandenCases({ list: initialList, year, currentYear, tab, search, settingsAllowed, passwordConfigured, entryAllowed, linkedOrder, linkedOrderId }: {
   list: CaseList | null; year: number; currentYear: number; tab: KandenTab; search: string;
-  firstIntakeYear?: number; settingsAllowed?: boolean;
+  settingsAllowed?: boolean; passwordConfigured?: boolean; entryAllowed?: boolean; linkedOrderId?: string;
   linkedOrder?: ReturnType<typeof loadCaseDetail> | null;
 }) {
   const router = useRouter();
   const [selected, setSelected] = useState<{ row: CaseRow; read: ReturnType<typeof loadCaseDetail> } | null>(null);
   const [settings, setSettings] = useState(false);
   const [saved, setSaved] = useState(false);
-  const isIntake = tab === "forms";
-  const intakeYears = Array.from({ length: Math.max(1, currentYear - (firstIntakeYear ?? currentYear) + 1) }, (_, index) => currentYear - index);
+  const [passwordSet, setPasswordSet] = useState(false);
   const [view, setView] = useState<{ initial: CaseList | null; list: CaseList } | null>(null);
   const list = view && view.initial === initialList ? view.list : initialList;
-  const years = [...new Set([currentYear, year, ...(isIntake ? intakeYears : list?.years ?? [])])].sort((a, b) => b - a);
-  const [query, setQuery] = useState(() => caseQuery(tab, search));
-  const [showReason, setShowReason] = useState(tab === "cancelled");
+  const years = [...new Set([currentYear, year, ...(list?.years ?? [])])].sort((a, b) => b - a);
+  const [query, setQuery] = useState(() => caseQuery(search));
+  const [showReason, setShowReason] = useState(tab === "キャンセル" || tab === "差し戻し");
   const [loading, setLoading] = useState(false);
   const [listError, setListError] = useState(false);
   const request = useRef(0);
-  const intake = list?.intake;
   const remote = { query, total: list?.total ?? 0, onChange: (next: TableQuery) => { void readList(next); } };
   async function readList(next: TableQuery, counts = false) {
     const current = ++request.current;
@@ -78,7 +82,7 @@ export default function KandenCases({ list: initialList, year, currentYear, tab,
         options: incoming.options ?? list?.options ?? null,
         years: counts ? incoming.years : list?.years ?? [],
         updatedAt: counts ? incoming.updatedAt : list?.updatedAt ?? null,
-        intakeUpdatedAt: counts ? incoming.intakeUpdatedAt : list?.intakeUpdatedAt,
+        urgentCounts: counts ? incoming.urgentCounts : list?.urgentCounts,
       } });
       setQuery({ ...next, page: incoming.page });
     } catch {
@@ -97,62 +101,53 @@ export default function KandenCases({ list: initialList, year, currentYear, tab,
       <SystemBreadcrumb root={{ label: "Leaf", href: "/leaf" }} items={[{ label: "関電" }]} />
       <h1 data-page-search-heading>{LEAF_MENUS[0].title}</h1>
       <UpdatedStampRow>
-        {isIntake ? <UpdatedStamp label="フォーム受付" date={list?.intakeUpdatedAt} emptyText="記録なし" showSeconds
-          busy={loading} onRefresh={() => void readList(query, true)} refreshLabel="フォーム受付を読み直す" /> :
-          <UpdatedStamp label="案件一覧" date={list?.updatedAt} emptyText="記録なし"
-            onRefresh={() => void readList(query, true)} refreshLabel="案件一覧を読み直す" />}
+        <UpdatedStamp label="案件一覧" date={list?.updatedAt} emptyText="記録なし" busy={loading}
+          onRefresh={() => void readList(query, true)} refreshLabel="案件一覧を読み直す" />
       </UpdatedStampRow>
       <SystemTabs aria-label="関電の案件一覧" actions={settingsAllowed &&
-        <ActionButton onClick={() => { setSaved(false); setSettings(true); }}>画像保存の設定</ActionButton>}>
-        {CASE_TABS.map(item => (
-          <Link key={item.key} href={caseListHref(year, item.key, query.search)} prefetch={false}
-            aria-current={item.key === tab ? "page" : undefined}>
-            {item.label} {list?.counts && <StatusBadge muted>{formatCount.format(list.counts[item.key])}</StatusBadge>}
+        <TabActionButton icon="lock" label={`画像保存のパスワード（${passwordSet || passwordConfigured ? "設定済み" : "未設定"}）`}
+          onClick={() => { setSaved(false); setSettings(true); }} />}>
+        {KANDEN_TABS.map(item => (
+          <Link key={item} href={caseListHref(year, item, query.search)} prefetch={false}
+            aria-current={item === tab ? "page" : undefined}>
+            {item} {list?.counts && <TabCounts total={list.counts[item] ?? 0} urgent={list.urgentCounts?.[item]} />}
           </Link>
         ))}
-        <Link href={caseListHref(year, "forms", query.search)} prefetch={false} aria-current={isIntake ? "page" : undefined}>フォーム受付 {isIntake && intake && <StatusBadge muted>{formatCount.format(list?.intakeTotal ?? 0)}</StatusBadge>}</Link>
       </SystemTabs>
       {saved && <ResultMessage success>画像保存のパスワードを設定しました。</ResultMessage>}
-      {isIntake ? <>
-        <ResultMessage>{(!intake || listError) && "フォーム受付を読み込めませんでした。もう一度お試しください。"}</ResultMessage>
-        <BoxSelect label="送信した年度" multiple={false} value={[String(year)]}
-          options={years.map(option => ({ value: String(option), label: `${option}年度` }))}
-          onChange={([value]) => { if (Number(value) !== year) router.push(caseListHref(Number(value), tab, query.search)); }} />
-        {intake && <FormIntake rows={intake} year={year} remote={remote} loading={loading} />}
-      </> : <>
-        <ResultMessage>{(!list || listError) && CASE_LIST_ERROR}</ResultMessage>
-        {list && (
-          <>
-            <BoxSelect label="受注した年度" multiple={false} value={[String(year)]}
-              options={years.map(option => ({ value: String(option), label: `${option}年度` }))}
-              onChange={([value]) => { if (Number(value) !== year) router.push(caseListHref(Number(value), tab, query.search)); }} />
-            {!list.hasOrders ? <p>FileMaker の受注はまだ取り込まれていません。</p> : (
-              <div {...CLARITY_MASK}>
-                <DataTable rows={list.rows} columns={showReason ? [...columns, reasonColumn] : columns} rowKey={row => row.id} selectedKey={selected?.row.id}
-                  defaultSort={caseQuery(tab).sort} pageSize={50} remote={remote} loading={loading}
-                  summary={() => "件数 " + formatCount.format(list.total) + " 件 ／ 写メあり " + formatCount.format(list.withPhotos) + " 件"}
-                  toolbar={<label>
-                    <input type="checkbox" checked={showReason} disabled={loading || !!query.filters.cancel_reason}
-                      onChange={event => setShowReason(event.target.checked)} />
-                    理由列を表示
-                  </label>}
-                  searchPlaceholder="管理番号・お客様名・カナ・住所・理由"
-                  emptyText="該当する案件はありません。"
-                  onRowClick={row => setSelected({
-                    row, read: loadCaseDetail(row.id).catch(() => ({ error: CASE_DETAIL_ERROR })),
-                  })} />
-              </div>
-            )}
-          </>
-        )}
-      </>}
+      <ResultMessage>{(!list || listError) && CASE_LIST_ERROR}</ResultMessage>
+      {list && (
+        <>
+          <BoxSelect label="受注した年度" multiple={false} value={[String(year)]}
+            options={years.map(option => ({ value: String(option), label: `${option}年度` }))}
+            onChange={([value]) => { if (Number(value) !== year) router.push(caseListHref(Number(value), tab, query.search)); }} />
+          {!list.hasOrders ? <p>FileMaker の受注はまだ取り込まれていません。</p> : (
+            <div {...CLARITY_MASK}>
+              <DataTable rows={list.rows} columns={showReason ? [...columns, reasonColumn] : columns} rowKey={row => row.id} selectedKey={selected?.row.id}
+                defaultSort={caseQuery().sort} pageSize={50} remote={remote} loading={loading}
+                summary={() => "件数 " + formatCount.format(list.total) + " 件 ／ 写メあり " + formatCount.format(list.withPhotos) + " 件"}
+                toolbar={<label>
+                  <input type="checkbox" checked={showReason} disabled={loading || !!query.filters.cancel_reason}
+                    onChange={event => setShowReason(event.target.checked)} />
+                  理由列を表示
+                </label>}
+                searchPlaceholder="管理番号・お客様名・カナ・住所・理由"
+                emptyText="該当する案件はありません。"
+                onRowClick={row => setSelected({
+                  row, read: loadCaseDetail(row.id).catch(() => ({ error: CASE_DETAIL_ERROR })),
+                })} />
+            </div>
+          )}
+        </>
+      )}
       {settings && <PhotoPasswordSettings onClose={() => setSettings(false)} onSaved={() => {
         setSettings(false);
         setSaved(true);
+        setPasswordSet(true);
       }} />}
-      {linkedOrder && <CaseDialog row={{ kanri_no: null, kanri_no_raw: null, customer_name: null }} read={linkedOrder}
+      {linkedOrder && <CaseDialog row={{ kanri_no: null, kanri_no_raw: null, customer_name: null }} read={linkedOrder} orderId={entryAllowed ? linkedOrderId : undefined}
         onClose={() => router.replace(caseListHref(year, tab, search))} />}
-      {selected && <CaseDialog row={selected.row} read={selected.read} onClose={() => setSelected(null)} />}
+      {selected && <CaseDialog row={selected.row} read={selected.read} orderId={entryAllowed ? selected.row.id : undefined} onClose={() => setSelected(null)} />}
     </section>
   );
 }

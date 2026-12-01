@@ -8,7 +8,7 @@ import { normalizeKanriNo } from "@/lib/leaf-kanden/kanri-no";
 import { normalizeEntrySearch } from "./search-query";
 import type { CalendarDay } from "@/lib/leaf-kanden/supply-point";
 import { paymentColumns } from "../PaymentDetails";
-import { DEFAULT_ENTRY_TAB, ENTRY_SCOPE, ENTRY_START, entryQuery, type EntryQuery, type EntryTab, type EntryHistory, type EntryDraft, type EntryList, type EntryRecord, type EntryTarget } from "./entry";
+import { ENTRY_SCOPE, ENTRY_START, entryQuery, type EntryQuery, type EntryTab, type EntryHistory, type EntryDraft, type EntryList, type EntryRecord, type EntryTarget } from "./entry";
 
 export async function requireEntry() {
   const context = await requireSystemView(ENTRY_SCOPE);
@@ -17,9 +17,9 @@ export async function requireEntry() {
   return context;
 }
 
-export async function readEntryList(tab: EntryTab, query: EntryQuery, counts: boolean) {
+export async function readEntryList(tab: EntryTab, query: EntryQuery, counts: boolean, orderId?: string) {
   const { data, error } = await getSupabaseAdmin().rpc("leaf_kanden_entry_page", {
-    p_tab: tab, p_query: normalizeEntrySearch(query), p_counts: counts,
+    p_tab: tab, p_query: { ...normalizeEntrySearch(query), orderId }, p_counts: counts,
   });
   if (error) throw error;
   return data as EntryList;
@@ -60,9 +60,9 @@ export async function readEntryCalendar() {
   return error ? null : readCalendarDays(data);
 }
 
-export async function readEntryPage(query = entryQuery) {
+export async function readEntryPage(tab: EntryTab, query = entryQuery, orderId?: string) {
   const [list, calendar] = await Promise.allSettled([
-    readEntryList(DEFAULT_ENTRY_TAB, query, true), readEntryCalendar(),
+    readEntryList(tab, query, true, orderId), readEntryCalendar(),
   ]);
   return {
     list: list.status === "fulfilled" ? list.value : null,

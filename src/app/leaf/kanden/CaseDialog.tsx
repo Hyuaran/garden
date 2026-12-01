@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import Modal from "@/app/system/_components/Modal/Modal";
 import { ResultMessage } from "@/app/system/forms/_components/form-kit";
@@ -29,8 +30,8 @@ function Details({ detail, fields }: { detail: CaseDetail; fields: readonly (rea
   );
 }
 
-export default function CaseDialog({ row, read, onClose }: {
-  row: Pick<CaseRow, "kanri_no" | "kanri_no_raw" | "customer_name">; read: ReturnType<typeof loadCaseDetail>; onClose: () => void;
+export default function CaseDialog({ row, read, onClose, orderId }: {
+  row: Pick<CaseRow, "kanri_no" | "kanri_no_raw" | "customer_name">; read: ReturnType<typeof loadCaseDetail>; onClose: () => void; orderId?: string;
 }) {
   const [result, setResult] = useState<Awaited<ReturnType<typeof loadCaseDetail>> | null>(null);
   useEffect(() => {
@@ -41,7 +42,9 @@ export default function CaseDialog({ row, read, onClose }: {
 
   const title = [row.kanri_no ?? row.kanri_no_raw, row.customer_name ?? (result && "detail" in result ? result.detail.customer_name : null)].filter(Boolean).join(" ");
   return (
-    <Modal size="lg" title={title || "案件詳細"} onClose={onClose} className="clarity-mask">
+    <Modal size="lg" title={title || "案件詳細"} onClose={onClose} className="clarity-mask"
+      headerActions={orderId && result && "detail" in result &&
+        <Link className={styles.entryLink} href={`/leaf/kanden/entry?order=${encodeURIComponent(orderId)}`} prefetch={false}>入力画面へ</Link>}>
       <div {...CLARITY_MASK}>
         {!result ? <p role="status">読み込み中…</p> : "error" in result ? <ResultMessage>{result.error}</ResultMessage> : (
           <>

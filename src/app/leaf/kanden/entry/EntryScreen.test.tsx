@@ -25,29 +25,35 @@ const initial: EntryList = {
 
 beforeEach(() => vi.resetAllMocks());
 
-it("エントリー待ちの詳細から始まり、一覧で選んだ案件を同じタブで開く", async () => {
+it("エントリー待ちの詳細から始まり、全案件の検索結果で案件を開き、検索を解除できる", async () => {
   const next = Promise.withResolvers<Awaited<ReturnType<typeof loadEntryList>>>();
   vi.mocked(loadEntryList).mockReturnValue(next.promise);
   vi.mocked(loadEntryDetail).mockResolvedValue({ detail: detail("郵送案件") });
   render(<EntryScreen today="2026-11-20" calendar={[]} list={initial} initialDetail={detail("入力案件")} />);
   const tabs = within(screen.getByLabelText("案件の状況")).getAllByRole("tab");
   expect(tabs.map(tab => tab.textContent)).toEqual([
-    "一覧", "諸元待ち0", "エントリー待ち1", "申込書待ち0", "郵送待ち51", "入金待ち0", "完了0", "キャンセル0", "差し戻し0",
+    "諸元待ち 0", "エントリー待ち 1", "申込書待ち 0", "郵送待ち 51", "入金待ち 0", "完了 0", "キャンセル 0", "差し戻し 0",
   ]);
-  expect(tabs[2]).toHaveAttribute("aria-selected", "true");
+  expect(tabs[1]).toHaveAttribute("aria-selected", "true");
   expect(screen.queryByRole("table")).not.toBeInTheDocument();
-  fireEvent.click(tabs[0]);
-  expect(tabs[0]).toHaveAttribute("aria-selected", "true");
-  expect(screen.getByDisplayValue("入力案件").closest("[data-loading]")).toHaveAttribute("data-loading", "true");
-  expect(loadEntryList).toHaveBeenCalledExactlyOnceWith("一覧", entryQuery, false, false, undefined);
+  fireEvent.keyDown(window, { ctrlKey: true, key: "f" });
+  const search = screen.getByRole("form", { name: "案件の条件検索" });
+  fireEvent.change(within(search).getByLabelText("ご契約名義"), { target: { value: "郵送" } });
+  fireEvent.click(within(search).getByRole("button", { name: "全案件を検索" }));
+  expect(tabs[1]).toHaveAttribute("aria-selected", "true");
+  expect(loadEntryList).toHaveBeenCalledExactlyOnceWith("search", { ...entryQuery, requests: [{ customer_name: "郵送" }] }, false, false, undefined);
   next.resolve({ list: { ...initial, rows: [["mail", "2", "郵送案件", "2026-11-01", "郵送待ち", null]], total: 51 } });
   fireEvent.click(await screen.findByText("郵送案件"));
   expect(await screen.findByDisplayValue("郵送案件")).toBeInTheDocument();
-  expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: "検索結果 51" })).toHaveAttribute("aria-selected", "true");
   expect(loadEntryDetail).toHaveBeenCalledExactlyOnceWith({ id: "mail", intake: false });
-  fireEvent.click(screen.getByRole("button", { name: "一覧へ戻る" }));
+  fireEvent.click(screen.getByRole("button", { name: "検索結果へ戻る" }));
   expect(screen.getByText("郵送案件")).toBeInTheDocument();
   expect(loadEntryList).toHaveBeenCalledTimes(1);
+  vi.mocked(loadEntryList).mockResolvedValueOnce({ list: initial, detailId: "entry", selectedDetail: { detail: detail("入力案件") } });
+  fireEvent.click(screen.getByRole("button", { name: "検索条件を解除" }));
+  await screen.findByDisplayValue("入力案件");
+  expect(screen.queryByRole("tab", { name: /検索結果/ })).not.toBeInTheDocument();
 });
 
 it("Ctrl+↑↓でページ境界をまたぎ、ページと詳細を同じ応答で取得する", async () => {
@@ -82,7 +88,7 @@ it("入力した検索条件をサーバーに一度だけ送る", async () => {
   fireEvent.change(within(search).getByLabelText("管理番号"), { target: { value: "==123" } });
   fireEvent.click(within(search).getByRole("button", { name: "全案件を検索" }));
   expect(await screen.findByText("該当する案件はありません。")).toBeInTheDocument();
-  expect(loadEntryList).toHaveBeenCalledExactlyOnceWith("一覧", {
+  expect(loadEntryList).toHaveBeenCalledExactlyOnceWith("search", {
     ...entryQuery, requests: [{ customer_name: "山田*" }, { kanri_no: "==123" }],
   }, false, false, undefined);
 });

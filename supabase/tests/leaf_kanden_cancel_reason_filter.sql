@@ -17,17 +17,17 @@ begin
     ('garden', '987546004', 'codex546-fixture-4', '2098-04-01', '2098-04-02', ''),
     ('garden', '987546005', 'codex546-fixture-5', '2098-04-01', null, '要確認（明細が PDF の月）');
 
-  cases := public.leaf_kanden_case_page(2098, 'cancelled', search_query, true);
+  cases := public.leaf_kanden_case_page(2098, 'キャンセル', search_query, true);
   assert (cases->>'total')::integer = 1, 'case search matches the reason';
   assert cases#>>'{rows,0,cancel_reason}' = '郵送前キャンセル（入金なし）', 'case rows include the reason';
   assert cases#>'{options,cancel_reason}' @> '["","戻入あり","郵送前キャンセル（入金なし）"]'::jsonb,
     'case choices include blank and reasons outside the search results';
 
-  cases := public.leaf_kanden_case_page(2098, 'cancelled',
+  cases := public.leaf_kanden_case_page(2098, 'キャンセル',
     jsonb_set(fixture_query, '{filters}', '{"cancel_reason":["","戻入あり"]}'), false);
   assert (cases->>'total')::integer = 3, 'case filter matches selected reasons, including null and empty text';
 
-  cases := public.leaf_kanden_case_page(2098, 'active',
+  cases := public.leaf_kanden_case_page(2098, '諸元待ち',
     jsonb_set(fixture_query, '{filters}', '{"cancel_reason":["要確認（明細が PDF の月）"]}'), true);
   assert (cases->>'total')::integer = 1, 'case filter finds review reasons on active orders';
   assert cases#>'{options,cancel_reason}' ? '要確認（明細が PDF の月）', 'case choices include the review reason';
