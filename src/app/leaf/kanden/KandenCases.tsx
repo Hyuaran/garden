@@ -96,6 +96,13 @@ export default function KandenCases({ list: initialList, years, currentYear, tab
     value: row => row.cancel_reason ?? "",
     filterOptions: (list?.options?.cancel_reason ?? []).map(reason => ({ value: reason, label: reason || "（なし）" })),
   };
+  // 年度の箱は表の上の 1 行（件数・写メあり・理由列）に並べる（2026-12-02 東海林さん「改行されて右ががら空き」）
+  const yearSelect = <BoxSelect label="受注した年度" allowEmpty value={years.map(String)}
+    options={yearOptions.map(option => ({ value: String(option), label: `${option}年度` }))}
+    onChange={values => {
+      const nextYears = values.length ? values.map(Number) : [currentYear];
+      if (nextYears.join(",") !== years.join(",")) router.push(caseListHref(nextYears, tab, query.search));
+    }} />;
   return (
     <section className={styles.pageShell}>
       <SystemBreadcrumb root={{ label: "Leaf", href: "/leaf" }} items={[{ label: "関電" }]} />
@@ -118,18 +125,14 @@ export default function KandenCases({ list: initialList, years, currentYear, tab
       <ResultMessage>{(!list || listError) && CASE_LIST_ERROR}</ResultMessage>
       {list && (
         <>
-          <BoxSelect label="受注した年度" allowEmpty value={years.map(String)}
-            options={yearOptions.map(option => ({ value: String(option), label: `${option}年度` }))}
-            onChange={values => {
-              const nextYears = values.length ? values.map(Number) : [currentYear];
-              if (nextYears.join(",") !== years.join(",")) router.push(caseListHref(nextYears, tab, query.search));
-            }} />
+          {!list.hasOrders && yearSelect}
           {!list.hasOrders ? <p>FileMaker の受注はまだ取り込まれていません。</p> : (
             <div className={detailStyles.caseList} {...CLARITY_MASK}>
               <DataTable rows={list.rows} columns={showReason ? [...columns, reasonColumn] : columns} rowKey={row => row.id} selectedKey={selected?.row.id}
                 defaultSort={caseQuery().sort} pageSize={50} remote={remote} loading={loading}
                 summary={() => (
                   <>
+                    {yearSelect}
                     <div className={detailStyles.statBox}><small>件数</small><strong>{formatCount.format(list.total)} 件</strong></div>
                     <div className={detailStyles.statBox}><small>写メあり</small><strong>{formatCount.format(list.withPhotos)} 件</strong></div>
                   </>
