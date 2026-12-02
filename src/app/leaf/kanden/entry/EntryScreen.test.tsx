@@ -227,7 +227,7 @@ it("検索欄は空で開き、案件の入力値を変えずに Esc で戻る",
   const date = screen.getByLabelText("諸元回収日");
   expect(name).toHaveValue("");
   expect(date).toHaveAttribute("type", "text");
-  expect(date).toHaveAttribute("placeholder", "//・2026/11/1...2026/11/30");
+  expect(date).toHaveAttribute("placeholder", "//");
   expect(date).toHaveValue("");
   fireEvent.change(name, { target: { value: "検索する名前" } });
   fireEvent.change(date, { target: { value: "//" } });
