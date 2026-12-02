@@ -32,7 +32,7 @@ export default function SystemTabs({ children, className, actions, variant = "te
   const gear = actionNodes.some(node => hasAction(node, "gear"));
   const tablist = hasTabs ? <div role="tablist" {...props} className={[styles.tabs, variant === "icons" ? styles.icons : "", styles.inRow, className].filter(Boolean).join(" ")}>{children}</div> : <div className={styles.spacer} />;
   if (!pageActions && !hasTabs && !actions) return null;
-  return <div className={styles.row} data-system-tabs>{tablist}<div className={styles.actions}>{rest}{sort.length ? sort : pageActions && <TabActionButton icon="sort" label="並べ替え" disabled disabledReason={sortUnavailableReason} />}{gears}{pageActions && !gear && <SystemViewButton />}{locks}</div></div>;
+  return <div className={styles.row} data-system-tabs>{tablist}<div className={styles.actions}>{rest}{locks}{sort.length ? sort : pageActions && <TabActionButton icon="sort" label="並べ替え" disabled disabledReason={sortUnavailableReason} />}{gears}{pageActions && !gear && <SystemViewButton />}</div></div>;
 }
 
 /** タブの行の右端に置く線画アイコンのボタン（社長スタイル §2.5） */

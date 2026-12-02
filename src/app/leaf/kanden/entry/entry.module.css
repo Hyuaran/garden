@@ -106,6 +106,9 @@
 }
 .stepDate { display: block; inline-size: 100%; max-inline-size: 8rem; justify-self: center; }
 .stepDateShort, .stepDateShortText { display: none; }
+/* 矢印の枠の日付は中央ぞろえ（2026-12-02 東海林さん） */
+.step input[type="date"] { text-align: center; }
+.step input[type="date"]::-webkit-datetime-edit { display: inline-flex; justify-content: center; inline-size: 100%; }
 .flowException { align-self: center; padding-inline-start: .4rem; }
 .photoCategory { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .photoCategory button {

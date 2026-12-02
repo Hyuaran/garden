@@ -12,7 +12,7 @@ import { ResultMessage } from "@/app/system/forms/_components/form-kit";
 import styles from "@/app/soil/soil.module.css";
 import { CLARITY_MASK } from "@/app/_lib/clarity-mask";
 import { LEAF_MENUS } from "../_constants/menus";
-import { CASE_DETAIL_ERROR, CASE_LIST_ERROR, caseListHref, caseQuery, type CaseList, type CaseRow } from "./cases";
+import { CASE_DETAIL_ERROR, CASE_LIST_ERROR, caseListHref, caseQuery, sortCaseYears, type CaseList, type CaseRow } from "./cases";
 import { loadCaseList } from "./case-list-actions";
 import { KANDEN_TABS, type KandenTab } from "@/lib/leaf-kanden/tabs";
 import { TabCounts, UrgentBadge } from "./UrgentBadge";
@@ -50,8 +50,8 @@ columns.push({
 
 const formatCount = new Intl.NumberFormat("ja-JP");
 
-export default function KandenCases({ list: initialList, year, currentYear, tab, search, settingsAllowed, passwordConfigured, entryAllowed, linkedOrder, linkedOrderId }: {
-  list: CaseList | null; year: number; currentYear: number; tab: KandenTab; search: string;
+export default function KandenCases({ list: initialList, years, currentYear, tab, search, settingsAllowed, passwordConfigured, entryAllowed, linkedOrder, linkedOrderId }: {
+  list: CaseList | null; years: number[]; currentYear: number; tab: KandenTab; search: string;
   settingsAllowed?: boolean; passwordConfigured?: boolean; entryAllowed?: boolean; linkedOrderId?: string;
   linkedOrder?: ReturnType<typeof loadCaseDetail> | null;
 }) {
@@ -62,7 +62,7 @@ export default function KandenCases({ list: initialList, year, currentYear, tab,
   const [passwordSet, setPasswordSet] = useState(false);
   const [view, setView] = useState<{ initial: CaseList | null; list: CaseList } | null>(null);
   const list = view && view.initial === initialList ? view.list : initialList;
-  const years = [...new Set([currentYear, year, ...(list?.years ?? [])])].sort((a, b) => b - a);
+  const yearOptions = sortCaseYears([currentYear, ...years, ...(list?.years ?? [])]);
   const [query, setQuery] = useState(() => caseQuery(search));
   const [showReason, setShowReason] = useState(tab === "キャンセル" || tab === "差し戻し");
   const [loading, setLoading] = useState(false);
@@ -74,7 +74,7 @@ export default function KandenCases({ list: initialList, year, currentYear, tab,
     setLoading(true);
     setListError(false);
     try {
-      const incoming = await loadCaseList(year, tab, next, counts);
+      const incoming = await loadCaseList(years, tab, next, counts);
       if (current !== request.current) return;
       if (!incoming) { setListError(true); return; }
       setView({ initial: initialList, list: { ...incoming,
@@ -108,7 +108,7 @@ export default function KandenCases({ list: initialList, year, currentYear, tab,
         <TabActionButton icon="lock" label={`画像保存のパスワード（${passwordSet || passwordConfigured ? "設定済み" : "未設定"}）`}
           onClick={() => { setSaved(false); setSettings(true); }} />}>
         {KANDEN_TABS.map(item => (
-          <Link key={item} href={caseListHref(year, item, query.search)} prefetch={false}
+          <Link key={item} href={caseListHref(years, item, query.search)} prefetch={false}
             aria-current={item === tab ? "page" : undefined}>
             {item} {list?.counts && <TabCounts total={list.counts[item] ?? 0} urgent={list.urgentCounts?.[item]} />}
           </Link>
@@ -118,18 +118,26 @@ export default function KandenCases({ list: initialList, year, currentYear, tab,
       <ResultMessage>{(!list || listError) && CASE_LIST_ERROR}</ResultMessage>
       {list && (
         <>
-          <BoxSelect label="受注した年度" multiple={false} value={[String(year)]}
-            options={years.map(option => ({ value: String(option), label: `${option}年度` }))}
-            onChange={([value]) => { if (Number(value) !== year) router.push(caseListHref(Number(value), tab, query.search)); }} />
+          <BoxSelect label="受注した年度" allowEmpty value={years.map(String)}
+            options={yearOptions.map(option => ({ value: String(option), label: `${option}年度` }))}
+            onChange={values => {
+              const nextYears = values.length ? values.map(Number) : [currentYear];
+              if (nextYears.join(",") !== years.join(",")) router.push(caseListHref(nextYears, tab, query.search));
+            }} />
           {!list.hasOrders ? <p>FileMaker の受注はまだ取り込まれていません。</p> : (
-            <div {...CLARITY_MASK}>
+            <div className={detailStyles.caseList} {...CLARITY_MASK}>
               <DataTable rows={list.rows} columns={showReason ? [...columns, reasonColumn] : columns} rowKey={row => row.id} selectedKey={selected?.row.id}
                 defaultSort={caseQuery().sort} pageSize={50} remote={remote} loading={loading}
-                summary={() => "件数 " + formatCount.format(list.total) + " 件 ／ 写メあり " + formatCount.format(list.withPhotos) + " 件"}
-                toolbar={<label>
+                summary={() => (
+                  <>
+                    <div className={detailStyles.statBox}><small>件数</small><strong>{formatCount.format(list.total)} 件</strong></div>
+                    <div className={detailStyles.statBox}><small>写メあり</small><strong>{formatCount.format(list.withPhotos)} 件</strong></div>
+                  </>
+                )}
+                toolbar={<label className={detailStyles.reasonToggle}>
                   <input type="checkbox" checked={showReason} disabled={loading || !!query.filters.cancel_reason}
                     onChange={event => setShowReason(event.target.checked)} />
-                  理由列を表示
+                  <span>理由列を表示</span>
                 </label>}
                 searchPlaceholder="管理番号・お客様名・カナ・住所・理由"
                 emptyText="該当する案件はありません。"
@@ -146,7 +154,7 @@ export default function KandenCases({ list: initialList, year, currentYear, tab,
         setPasswordSet(true);
       }} />}
       {linkedOrder && <CaseDialog row={{ kanri_no: null, kanri_no_raw: null, customer_name: null }} read={linkedOrder} orderId={entryAllowed ? linkedOrderId : undefined}
-        onClose={() => router.replace(caseListHref(year, tab, search))} />}
+        onClose={() => router.replace(caseListHref(years, tab, search))} />}
       {selected && <CaseDialog row={selected.row} read={selected.read} orderId={entryAllowed ? selected.row.id : undefined} onClose={() => setSelected(null)} />}
     </section>
   );

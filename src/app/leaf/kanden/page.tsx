@@ -1,7 +1,7 @@
 import { withSystemView } from "@/lib/auth/system-view-page.server";
 import { InitialUrlView } from "@/lib/ui/InitialUrlView";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import { caseQuery, fiscalYear, type CaseList } from "./cases";
+import { caseQuery, caseYearsFromQuery, fiscalYear, type CaseList } from "./cases";
 import { canView, viewPermissionContext } from "@/lib/auth/view-permission.server";
 import { readCaseList } from "./case-queries.server";
 import { UUID } from "@/lib/leaf-kanden/submissions";
@@ -19,12 +19,12 @@ async function Page({ searchParams }: Props) {
   const query = await searchParams;
   const tab = kandenTab(query.tab);
   const currentYear = fiscalYear(new Date());
-  const year = typeof query.year === "string" && /^[1-9]\d{3}$/.test(query.year) ? Number(query.year) : currentYear;
+  const years = caseYearsFromQuery(query.years, query.year, currentYear);
   const search = typeof query.q === "string" ? query.q : "";
   const { viewer } = await viewPermissionContext();
   const settingsAllowed = viewer.role === "super_admin";
   const [list, entryAllowed, settings] = await Promise.all([
-    readCaseList(year, tab, caseQuery(search), true).catch((): CaseList | null => {
+    readCaseList(years, tab, caseQuery(search), true).catch((): CaseList | null => {
       console.error("leaf_kanden_case_page: read failed");
       return null;
     }),
@@ -36,8 +36,8 @@ async function Page({ searchParams }: Props) {
   const order = orderId ? loadCaseDetail(orderId) : null;
 
   return (
-    <InitialUrlView key={`${year}/${tab}/${orderId ?? ""}`} search={new URLSearchParams({ q: search }).toString()}>
-      <KandenCases list={list} year={year} currentYear={currentYear} tab={tab} search={search}
+    <InitialUrlView key={`${years.join(",")}/${tab}/${orderId ?? ""}`} search={new URLSearchParams({ q: search }).toString()}>
+      <KandenCases list={list} years={years} currentYear={currentYear} tab={tab} search={search}
         settingsAllowed={settingsAllowed} passwordConfigured={!!settings?.data}
         entryAllowed={entryAllowed} linkedOrder={order} linkedOrderId={orderId} />
     </InitialUrlView>

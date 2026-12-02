@@ -47,10 +47,27 @@ export function fiscalYear(today: Date) {
   return month < 4 ? year - 1 : year;
 }
 
-export function caseListHref(year: number, tab: KandenTab, search = "") {
-  const query = new URLSearchParams({ year: String(year), tab });
+export function isCaseYear(year: number) {
+  return Number.isInteger(year) && year >= 1000 && year <= 9999;
+}
+
+export function sortCaseYears(years: number[]) {
+  return [...new Set(years)].sort((a, b) => b - a);
+}
+
+export function caseYearsFromQuery(years: unknown, legacyYear: unknown, currentYear: number) {
+  const parsed = typeof years === "string"
+    ? years.split(",").filter(value => /^[1-9]\d{3}$/.test(value)).map(Number)
+    : [];
+  if (parsed.length) return sortCaseYears(parsed);
+  if (typeof legacyYear === "string" && /^[1-9]\d{3}$/.test(legacyYear)) return [Number(legacyYear)];
+  return [currentYear];
+}
+
+export function caseListHref(years: number[], tab: KandenTab, search = "") {
+  const query = new URLSearchParams({ tab });
   if (search) query.set("q", search);
-  return `/leaf/kanden?${query}`;
+  return `/leaf/kanden?years=${sortCaseYears(years).join(",")}&${query}`;
 }
 
 export const DETAIL_ORDER_FIELDS = [
