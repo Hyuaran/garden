@@ -23,6 +23,19 @@
   gap: .5rem 1rem;
 }
 
+.searchBanner {
+  margin-block-end: .75rem;
+  padding: .75rem;
+  border: 1px solid var(--teal);
+  border-radius: 8px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--teal) 12%, var(--card));
+}
+
+.searchBanner h2, .searchBanner p { margin: 0 0 .5rem; }
+
+.stepDate input[type="text"] { min-inline-size: 0; inline-size: 100%; }
+
 .banner {
   padding: .75rem;
   border: 1px solid var(--entry-border);

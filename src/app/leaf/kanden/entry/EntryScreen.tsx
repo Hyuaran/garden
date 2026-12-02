@@ -26,7 +26,7 @@ import EntryFlow from "./EntryFlow";
 import { saveEntryPhotoCategory } from "./photo-actions";
 import { normalizeSalesName, selectApplyCode } from "./sales";
 import EntryFields, { CheckIcon, CopyIcon, comparisonLabels, comparisonSymbols, searchSections } from "./EntryFields";
-import EntrySearch from "./EntrySearch";
+import EntryCriterion, { type EntryCriteria } from "./EntryCriterion";
 import styles from "./entry.module.css";
 
 const columns: DataColumn<EntryRow>[] = [
@@ -39,6 +39,7 @@ const columns: DataColumn<EntryRow>[] = [
   { id: "mailed_on", label: "郵送日", type: "date", value: row => row[8] ?? "" },
   { id: "reason", label: "理由", type: "text", value: row => row[9] ?? "" },
 ];
+const extraDates = dateFields.filter(([key]) => key === "invoice_sent_on" || key === "cancelled_on");
 const rowKey = (row: EntryRow) => row[0];
 const categories = ["すべて", ...PHOTO_CATEGORIES] as const;
 const categoryIcons = { すべて: "folder", 電灯: "bolt", 動力: "plug", ガス: "flame", 諸元: "clip", 受領: "document", 未分類: "folder" } as const;
@@ -105,8 +106,10 @@ export default function EntryScreen({ list: initialList, initialQuery = entryQue
   const pages = Math.max(1, Math.ceil((list?.total ?? 0) / 50));
   const selectedIndex = rows.findIndex(row => row[0] === selectedId);
   const showList = tab === SEARCH_RESULTS_TAB && !selectedId;
+  const refinementQuery = query.requests ? query : searchResults?.query;
+  const canRefine = !!refinementQuery?.requests && (refinementQuery.refinements?.length ?? 0) < 10;
   const blocked = saving || listBusy || busy;
-  const canEdit = !!draft && !blocked;
+  const canEdit = !!draft && !blocked && !searching;
   const photos = loaded?.photos.filter(photo => category === "すべて" || photo.category === category) ?? [];
   const hasSpecs = loaded?.hasSpecs ?? loaded?.photos.some(photo => photo.category === "諸元") ?? false;
   const flowInput = draft && loaded ? { ...loaded.flow, ...draft, paid_on: loaded.paidOn, refunded_on: loaded.refundedOn } : null;
@@ -222,7 +225,7 @@ export default function EntryScreen({ list: initialList, initialQuery = entryQue
   }
 
   async function save(mode: SaveMode) {
-    if (!selectedId || !draft || !loaded || blocked || pending.current) return;
+    if (!selectedId || !draft || !loaded || blocked || searching || pending.current) return;
     pending.current = true;
     setSaving(true);
     setError("");
@@ -318,23 +321,72 @@ export default function EntryScreen({ list: initialList, initialQuery = entryQue
     requestAnimationFrame(() => next.querySelector<HTMLElement>("input, select, textarea")?.focus());
   }
 
+  function beginSearch() {
+    if (blocked) return;
+    setRequests([{}]);
+    setActiveRequest(0);
+    setError("");
+    setSuccess("");
+    setSearching(true);
+  }
+
+  function closeSearch() {
+    setSearching(false);
+    setError("");
+  }
+
+  function addRequest() {
+    if (blocked || requests.length >= 20) return;
+    setActiveRequest(requests.length);
+    setRequests(current => [...current, {}]);
+  }
+
+  function clearRequest() {
+    setRequests(current => current.map((request, index) => index === activeRequest ? {} : request));
+  }
+
+  function removeRequest() {
+    if (requests.length === 1) clearRequest();
+    else {
+      setRequests(current => current.filter((_, index) => index !== activeRequest));
+      setActiveRequest(Math.max(0, activeRequest - 1));
+    }
+  }
+
+  const criteria: EntryCriteria = {
+    values: requests[activeRequest] ?? {},
+    change: (key, value) => setRequests(current => current.map((request, index) =>
+      index === activeRequest ? { ...request, [key]: value } : request)),
+  };
+
   const shortcut = useEffectEvent((event: KeyboardEvent) => {
     if (event.altKey || event.metaKey || event.isComposing || event.defaultPrevented || event.repeat ||
         document.querySelector('dialog[open], [role="dialog"]')) return;
-    if (event.ctrlKey && event.key.toLowerCase() === "f") {
+    const key = event.key.toLowerCase();
+    if (event.ctrlKey && !event.shiftKey && key === "g") {
       event.preventDefault();
-      if (!blocked) setSearching(true);
-    } else if (searching && event.ctrlKey && event.key === "Enter" && requests.length < 20 && !blocked) {
-      event.preventDefault();
-      setActiveRequest(requests.length);
-      setRequests([...requests, {}]);
-    } else if (!searching && !showList && event.ctrlKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+      if (blocked) return;
+      if (searching) closeSearch();
+      else if (query.requests || tab === SEARCH_RESULTS_TAB) clearSearch();
+      else beginSearch();
+    } else if (searching) {
+      if (key === "escape" || key === "enter" || (event.ctrlKey && (key === "/" || key === "s"))) {
+        // Enter on a button keeps its native activation behavior.
+        if (key === "enter" && !event.ctrlKey && event.target instanceof Element && event.target.closest("button")) return;
+        event.preventDefault();
+        if (blocked) return;
+        if (key === "escape") closeSearch();
+        else if (event.ctrlKey && key === "enter") addRequest();
+        else if (event.ctrlKey && key === "/") clearRequest();
+        else if (key === "enter") executeSearch("all");
+      }
+    } else if (!showList && event.ctrlKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
       event.preventDefault();
       void move(event.key === "ArrowUp" ? -1 : 1);
-    } else if (!searching && !showList && event.ctrlKey && (event.key === "Enter" || event.key.toLowerCase() === "s")) {
+    } else if (!showList && event.ctrlKey && (event.key === "Enter" || event.key.toLowerCase() === "s")) {
       event.preventDefault();
       void save(event.key === "Enter" ? "entry" : "save");
-    } else if (!searching && canEdit && !event.ctrlKey && event.key === "Enter" &&
+    } else if (canEdit && !event.ctrlKey && event.key === "Enter" &&
       !(event.target instanceof HTMLElement && event.target.closest("textarea, button, select, input[type=checkbox], input[type=radio]"))) {
       event.preventDefault();
       jumpToDiff();
@@ -351,9 +403,12 @@ export default function EntryScreen({ list: initialList, initialQuery = entryQue
       .flatMap(([key, value]) => value.trim() ? [[key, value.trim()]] : []))).filter(request => Object.keys(request).length);
     if (!criteria.length) { setError("検索条件を入力してください。"); return; }
     if (!canLeave()) return;
-    const destination = scope === "all" ? SEARCH_RESULTS_TAB : scope === "tab" ? statusTab : tab;
-    const nextQuery: EntryQuery = scope === "constrain" || scope === "extend"
-      ? { ...query, page: 1, refinements: [...(query.refinements ?? []), { mode: scope, requests: criteria }] }
+    const refining = scope === "constrain" || scope === "extend";
+    if (refining && (!canRefine || !refinementQuery)) return;
+    const destination = scope === "all" ? SEARCH_RESULTS_TAB : scope === "tab" ? statusTab
+      : query.requests ? tab : SEARCH_RESULTS_TAB;
+    const nextQuery: EntryQuery = refining && refinementQuery
+      ? { ...refinementQuery, page: 1, refinements: [...(refinementQuery.refinements ?? []), { mode: scope, requests: criteria }] }
       : { ...entryQuery, requests: criteria };
     void readList(destination, nextQuery, destination === SEARCH_RESULTS_TAB ? {} : { pick: "first" }).then(result => {
       if (!result) return;
@@ -363,7 +418,7 @@ export default function EntryScreen({ list: initialList, initialQuery = entryQue
   }
 
   function clearSearch() {
-    if (!canLeave()) return;
+    if (blocked || !canLeave()) return;
     void readList(statusTab, entryQuery, { pick: "first" }).then(result => {
       if (result) setSearchResults(null);
     });
@@ -377,19 +432,19 @@ export default function EntryScreen({ list: initialList, initialQuery = entryQue
         refreshLabel="事務入力を読み直す" onRefresh={() => {
           if (blocked) return;
           void readList(tab, query, { counts: true, refresh: true,
-            currentId: selectedId && (!draft || draft === loaded?.draft) ? selectedId : undefined,
-            pick: !selectedId && tab !== SEARCH_RESULTS_TAB ? "first" : undefined });
+            currentId: !searching && selectedId && (!draft || draft === loaded?.draft) ? selectedId : undefined,
+            pick: !searching && !selectedId && tab !== SEARCH_RESULTS_TAB ? "first" : undefined });
         }} />
     </UpdatedStampRow>
     <SystemTabs aria-label="案件の状況" className={styles.statusTabs}>
-      {KANDEN_TABS.map(label => <button key={label} type="button" role="tab" aria-selected={tab === label} disabled={blocked}
+      {KANDEN_TABS.map(label => <button key={label} type="button" role="tab" aria-selected={tab === label} disabled={blocked || searching}
         onClick={() => {
           if (label === tab || blocked || !canLeave()) return;
           void readList(label, entryQuery, { pick: "first" }).then(result => {
             if (result) { setSearching(false); setSuccess(""); }
           });
         }}>{label} <TabCounts total={list?.counts?.[label] ?? 0} urgent={list?.urgentCounts?.[label]} /></button>)}
-      {searchResults && <button type="button" role="tab" aria-selected={tab === SEARCH_RESULTS_TAB} disabled={blocked}
+      {searchResults && <button type="button" role="tab" aria-selected={tab === SEARCH_RESULTS_TAB} disabled={blocked || searching}
         onClick={() => {
           if (blocked || !canLeave()) return;
           if (tab === SEARCH_RESULTS_TAB) { display(null); setSearching(false); }
@@ -404,12 +459,47 @@ export default function EntryScreen({ list: initialList, initialQuery = entryQue
           specsReady={!!loaded.flow?.timetree_label?.trim() && loaded.flow.timetree_label.trim() !== "諸元待ち"}
           setDraft={setDraft} />}
       <ResultMessage success>{success}</ResultMessage>
-      {searching ? <EntrySearch requests={requests} setRequests={setRequests} active={activeRequest} setActive={setActiveRequest}
-        busy={blocked} canRefine={!!query.requests && (query.refinements?.length ?? 0) < 10}
-        onSearch={executeSearch} onClose={() => { setSearching(false); setError(""); }} /> : showList ?
+      {searching ? <form aria-label="案件の条件検索" {...CLARITY_MASK}
+        onSubmit={event => { event.preventDefault(); executeSearch("all"); }}>
+        <div className={styles.searchBanner}>
+          <h2>検索モード</h2>
+          <p>前方一致、==（完全一致）、*（任意の文字列）、&gt;・&lt;・&gt;=・&lt;=（比較）、...（範囲）、!（除外）、//（今日）を指定できます。</p>
+          <p>同じ条件内はすべて一致、複数の条件はどれかに一致する案件を表示します。</p>
+          <p>管理番号は「PD1617124」「1617124」「1617124(2)」のどの形式でも検索できます。</p>
+          <ActionRow>
+            <ActionButton type="submit" disabled={blocked}>全案件を検索</ActionButton>
+            <ActionButton disabled={blocked} onClick={() => executeSearch("tab")}>このタブを検索</ActionButton>
+            {canRefine && <>
+              <ActionButton disabled={blocked} onClick={() => executeSearch("constrain")}>検索結果を絞り込む</ActionButton>
+              <ActionButton disabled={blocked} onClick={() => executeSearch("extend")}>検索結果に追加</ActionButton>
+            </>}
+            <ActionButton disabled={blocked || requests.length >= 20} onClick={addRequest}>条件を追加</ActionButton>
+            <ActionButton disabled={blocked} onClick={removeRequest}>条件を削除</ActionButton>
+            <ActionButton disabled={blocked} onClick={closeSearch}>検索をやめる</ActionButton>
+          </ActionRow>
+          {requests.length > 1 && <SystemTabs aria-label="検索条件" pageActions={false}>
+            {requests.map((_, index) => <button key={index} type="button" role="tab" aria-selected={index === activeRequest}
+              disabled={blocked} onClick={() => setActiveRequest(index)}>検索条件 {index + 1}</button>)}
+          </SystemTabs>}
+        </div>
+        <EntryFlow criteria={criteria} />
+        <div className={styles.columns} data-swapped={swapped}>
+          <section className={styles.input} aria-label="入力">
+            <fieldset className={styles.fieldset} disabled={blocked}>
+              <EntryFields criteria={criteria} />
+              <ActionRow>{extraDates.map(([key, label]) =>
+                <FieldLabel key={key} label={label}><EntryCriterion criteria={criteria} name={key} label={label} date /></FieldLabel>)}</ActionRow>
+              <ActionRow>
+                <FieldLabel label="ステータス"><EntryCriterion criteria={criteria} name="status" label="ステータス" /></FieldLabel>
+                <FieldLabel label="理由"><EntryCriterion criteria={criteria} name="reason" label="理由" /></FieldLabel>
+              </ActionRow>
+            </fieldset>
+          </section>
+        </div>
+      </form> : showList ?
         <>
           <ActionRow>
-            <ActionButton disabled={blocked} onClick={() => setSearching(true)}>条件検索（Ctrl+F）</ActionButton>
+            <ActionButton disabled={blocked} onClick={beginSearch}>検索（Ctrl+G）</ActionButton>
             {query.requests && <ActionButton disabled={blocked} onClick={clearSearch}>検索条件を解除</ActionButton>}
           </ActionRow>
           <DataTable rows={rows} columns={columnsWithOptions} rowKey={rowKey} defaultSort={entryQuery.sort} pageSize={50}
@@ -430,7 +520,7 @@ export default function EntryScreen({ list: initialList, initialQuery = entryQue
                 })) });
               }}><CopyIcon />リスト全項目転記</ActionButton>
               <ActionButton disabled={!canEdit} onClick={jumpToDiff}>→ 次の要確認（Enter）</ActionButton>
-              <ActionButton disabled={blocked} onClick={() => setSearching(true)}>検索（Ctrl+F）</ActionButton>
+              <ActionButton disabled={blocked} onClick={beginSearch}>検索（Ctrl+G）</ActionButton>
               {(query.requests || searchResults) && <ActionButton disabled={blocked} onClick={clearSearch}>検索条件を解除</ActionButton>}
               <span aria-live="polite">レコード {selectedIndex < 0 ? "―" : count.format((query.page - 1) * 50 + selectedIndex + 1)} / {count.format(list?.total ?? 0)}</span>
               <ActionButton disabled={blocked || !rows.length || (selectedIndex === 0 && query.page === 1)} onClick={() => void move(-1)}>← 前へ（Ctrl+↑）</ActionButton>
@@ -507,7 +597,7 @@ export default function EntryScreen({ list: initialList, initialQuery = entryQue
                     </div>} />
                 </fieldset>
                 <fieldset className={styles.fieldset} disabled={!canEdit}>
-                  <ActionRow>{dateFields.filter(([key]) => key === "invoice_sent_on" || key === "cancelled_on").map(([key, label]) =>
+                  <ActionRow>{extraDates.map(([key, label]) =>
                     <FieldLabel key={key} label={label}><TextField type="date" aria-label={label} value={draft[key] ?? ""}
                       onChange={event => setDraft({ ...draft, [key]: event.target.value || null })} /></FieldLabel>)}</ActionRow>
                 </fieldset>

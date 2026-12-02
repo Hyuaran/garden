@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
-import { loadEntryDetail, loadEntryList } from "./actions";
+import { loadEntryDetail, loadEntryList, saveEntry } from "./actions";
 import { entryQuery, type EntryDetail, type EntryDraft, type EntryList } from "./entry";
 import EntryScreen from "./EntryScreen";
 import { saveEntryPhotoCategory } from "./photo-actions";
@@ -36,10 +36,10 @@ it("エントリー待ちの詳細から始まり、全案件の検索結果で�
   ]);
   expect(tabs[1]).toHaveAttribute("aria-selected", "true");
   expect(screen.queryByRole("table")).not.toBeInTheDocument();
-  fireEvent.keyDown(window, { ctrlKey: true, key: "f" });
+  fireEvent.keyDown(window, { ctrlKey: true, key: "g" });
   const search = screen.getByRole("form", { name: "案件の条件検索" });
   fireEvent.change(within(search).getByLabelText("ご契約名義"), { target: { value: "郵送" } });
-  fireEvent.click(within(search).getByRole("button", { name: "全案件を検索" }));
+  fireEvent.keyDown(within(search).getByLabelText("ご契約名義"), { key: "Enter" });
   expect(tabs[1]).toHaveAttribute("aria-selected", "true");
   expect(loadEntryList).toHaveBeenCalledExactlyOnceWith("search", { ...entryQuery, requests: [{ customer_name: "郵送" }] }, false, false, undefined);
   next.resolve({ list: { ...initial, rows: [["mail", "2", "郵送案件", "2026-11-01", "郵送待ち", null]], total: 51 } });
@@ -51,7 +51,13 @@ it("エントリー待ちの詳細から始まり、全案件の検索結果で�
   expect(screen.getByText("郵送案件")).toBeInTheDocument();
   expect(loadEntryList).toHaveBeenCalledTimes(1);
   vi.mocked(loadEntryList).mockResolvedValueOnce({ list: initial, detailId: "entry", selectedDetail: { detail: detail("入力案件") } });
-  fireEvent.click(screen.getByRole("button", { name: "検索条件を解除" }));
+  fireEvent.click(screen.getByRole("button", { name: "検索（Ctrl+G）" }));
+  expect(screen.getByRole("button", { name: "検索結果を絞り込む" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "検索結果に追加" })).toBeEnabled();
+  expect(screen.getByLabelText("ご契約名義")).toHaveValue("");
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(screen.getByRole("table")).toBeInTheDocument();
+  fireEvent.keyDown(window, { ctrlKey: true, key: "g" });
   await screen.findByDisplayValue("入力案件");
   expect(screen.queryByRole("tab", { name: /検索結果/ })).not.toBeInTheDocument();
 });
@@ -81,10 +87,16 @@ it("Ctrl+↑↓でページ境界をまたぎ、ページと詳細を同じ応�
 it("入力した検索条件をサーバーに一度だけ送る", async () => {
   vi.mocked(loadEntryList).mockResolvedValue({ list: { ...initial, rows: [], total: 0 } });
   render(<EntryScreen today="2026-11-20" calendar={[]} list={initial} initialDetail={detail("入力案件")} />);
-  fireEvent.keyDown(window, { ctrlKey: true, key: "f" });
+  fireEvent.keyDown(window, { ctrlKey: true, key: "g" });
   const search = screen.getByRole("form", { name: "案件の条件検索" });
   fireEvent.change(within(search).getByLabelText("ご契約名義"), { target: { value: "山田*" } });
-  fireEvent.click(within(search).getByRole("button", { name: "検索条件を追加" }));
+  fireEvent.keyDown(window, { ctrlKey: true, key: "Enter" });
+  expect(screen.getByRole("tab", { name: "検索条件 2" })).toHaveAttribute("aria-selected", "true");
+  const number = within(search).getByLabelText("管理番号");
+  fireEvent.change(number, { target: { value: "消去する条件" } });
+  fireEvent.keyDown(number, { ctrlKey: true, key: "/" });
+  expect(number).toHaveValue("");
+  expect(saveEntry).not.toHaveBeenCalled();
   fireEvent.change(within(search).getByLabelText("管理番号"), { target: { value: "==123" } });
   fireEvent.click(within(search).getByRole("button", { name: "全案件を検索" }));
   expect(await screen.findByText("該当する案件はありません。")).toBeInTheDocument();
@@ -202,4 +214,30 @@ it("初期のリスト・選択案件・カレンダーの出力を200KB未満�
   const props = { list, calendar, today: "2026-11-20", initialDetail: detail("入力案件") };
   const markup = renderToStaticMarkup(<EntryScreen {...props} />);
   expect(Buffer.byteLength(markup) + Buffer.byteLength(JSON.stringify(props))).toBeLessThan(200_000);
+});
+
+it("検索欄は空で開き、案件の入力値を変えずに Esc で戻る", () => {
+  render(<EntryScreen today="2026-11-20" calendar={[]} list={initial} initialDetail={detail("入力案件")} />);
+  fireEvent.change(screen.getByLabelText("ご契約名義"), { target: { value: "保存前の案件名" } });
+  fireEvent.keyDown(window, { ctrlKey: true, key: "f" });
+  expect(screen.queryByRole("form", { name: "案件の条件検索" })).not.toBeInTheDocument();
+
+  fireEvent.keyDown(window, { ctrlKey: true, key: "g" });
+  const name = screen.getByLabelText("ご契約名義");
+  const date = screen.getByLabelText("諸元回収日");
+  expect(name).toHaveValue("");
+  expect(date).toHaveAttribute("type", "text");
+  expect(date).toHaveAttribute("placeholder", "//・2026/11/1...2026/11/30");
+  expect(date).toHaveValue("");
+  fireEvent.change(name, { target: { value: "検索する名前" } });
+  fireEvent.change(date, { target: { value: "//" } });
+  fireEvent.keyDown(name, { ctrlKey: true, key: "s" });
+  expect(screen.queryByRole("button", { name: "エントリーして次へ（Ctrl+Enter）" })).not.toBeInTheDocument();
+  expect(saveEntry).not.toHaveBeenCalled();
+  fireEvent.keyDown(date, { key: "Escape" });
+
+  expect(screen.getByLabelText("ご契約名義")).toHaveValue("保存前の案件名");
+  expect(screen.getByLabelText("諸元回収日")).toHaveValue("2026-11-20");
+  expect(loadEntryList).not.toHaveBeenCalled();
+  expect(saveEntry).not.toHaveBeenCalled();
 });

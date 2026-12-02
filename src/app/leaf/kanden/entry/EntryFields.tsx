@@ -6,6 +6,7 @@ import { ActionButton, CheckboxField, FieldGrid, FieldLabel, RadioGroup,
 import { nextSupplyDay, supplyPoint, type CalendarDay } from "@/lib/leaf-kanden/supply-point";
 import { performanceMonth } from "@/lib/leaf-kanden/status";
 import { choiceFields, type EntryDraft, type EntryList } from "./entry";
+import EntryCriterion, { type EntryCriteria } from "./EntryCriterion";
 import styles from "./entry.module.css";
 
 type Field = readonly [key: keyof EntryDraft, label: string];
@@ -78,7 +79,7 @@ export function CheckIcon() {
 export const comparisonLabels = { match: "一致", different: "リスト≠申込書", new: "新規" };
 export const comparisonSymbols = { match: "✓", different: "！", new: "＋" };
 
-export default function EntryFields({ draft, setDraft, listValues, options, calendar, today, duplicateNumbers, specsAlert }: {
+type EditFields = {
   draft: EntryDraft;
   setDraft: (draft: EntryDraft) => void;
   listValues: Partial<EntryDraft> | null;
@@ -87,13 +88,19 @@ export default function EntryFields({ draft, setDraft, listValues, options, cale
   today: string;
   duplicateNumbers: (middle: string) => string[];
   specsAlert: ReactNode;
-}) {
-  const [collapsed, setCollapsed] = useState<number[]>([]);
-  function change<K extends keyof EntryDraft>(key: K, value: EntryDraft[K]) {
-    setDraft({ ...draft, [key]: value });
-  }
+};
 
+export default function EntryFields(props: EditFields | { criteria: EntryCriteria }) {
+  const editing = "criteria" in props ? null : props;
+  const [collapsed, setCollapsed] = useState<number[]>([]);
   function field([key, label]: Field) {
+    if ("criteria" in props) return <div key={key} className={styles.field}>
+      <FieldLabel label={label}><EntryCriterion criteria={props.criteria} name={key} label={label} date={key === "apply_date"} /></FieldLabel>
+    </div>;
+    const { draft, setDraft, listValues, options, calendar, today, duplicateNumbers } = props;
+    function change<K extends keyof EntryDraft>(key: K, value: EntryDraft[K]) {
+      setDraft({ ...draft, [key]: value });
+    }
     const value = draft[key];
     const source = listValues?.[key];
     const comparison = compareEntryField(value, source);
@@ -146,26 +153,27 @@ export default function EntryFields({ draft, setDraft, listValues, options, cale
     </div>;
   }
 
-  return sections.filter(section => !section.flag || draft[section.flag] || section.fields.some(([key]) => !!(draft[key] || listValues?.[key])))
+  return sections.filter(section => !editing || !section.flag || editing.draft[section.flag] ||
+    section.fields.some(([key]) => !!(editing.draft[key] || editing.listValues?.[key])))
     .map(({ number, label, fields, flag }) => <section className={styles.entrySection} key={number} id={flag ? `entry-${flag}` : undefined}>
       <header className={styles.sectionHead}>
         <h2>{number > 0 && <span className={styles.sectionNumber}>{number}</span>}{label}</h2>
-        <div className={styles.sectionTools}>
+        {editing && <div className={styles.sectionTools}>
           {flag && <ActionButton aria-expanded={!collapsed.includes(number)} onClick={() =>
             setCollapsed(current => current.includes(number) ? current.filter(value => value !== number) : [...current, number])}>
             {collapsed.includes(number) ? "開く" : "折りたたむ"}
           </ActionButton>}
-          <ActionButton disabled={!fields.some(([key]) => listValues?.[key] != null && listValues?.[key] !== "")}
-            onClick={() => setDraft({ ...draft, ...Object.fromEntries(fields.flatMap(([key]) => {
-              const value = listValues?.[key];
+          <ActionButton disabled={!fields.some(([key]) => editing.listValues?.[key] != null && editing.listValues?.[key] !== "")}
+            onClick={() => editing.setDraft({ ...editing.draft, ...Object.fromEntries(fields.flatMap(([key]) => {
+              const value = editing.listValues?.[key];
               return value == null || value === "" ? [] : [[key, value]];
             })) })}><CopyIcon />セクション転記</ActionButton>
-        </div>
+        </div>}
       </header>
-      <div className={styles.sectionBody} hidden={collapsed.includes(number)}>
-        {number === 1 && specsAlert}
+      <div className={styles.sectionBody} hidden={!!editing && collapsed.includes(number)}>
+        {number === 1 && editing?.specsAlert}
         <FieldGrid columns={2}>
-          {fields.filter(([key]) => key !== "sw_month" || draft.urgent_sw).map(field)}
+          {fields.filter(([key]) => !editing || key !== "sw_month" || editing.draft.urgent_sw).map(field)}
         </FieldGrid>
       </div>
     </section>);
