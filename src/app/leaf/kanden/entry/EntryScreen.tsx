@@ -483,7 +483,7 @@ export default function EntryScreen({ list: initialList, initialQuery = entryQue
           </SystemTabs>}
         </div>
         <EntryFlow criteria={criteria} />
-        <div className={styles.columns} data-swapped={swapped}>
+        <div className={styles.columns} data-search="true">
           <section className={styles.input} aria-label="入力">
             <fieldset className={styles.fieldset} disabled={blocked}>
               <EntryFields criteria={criteria} />

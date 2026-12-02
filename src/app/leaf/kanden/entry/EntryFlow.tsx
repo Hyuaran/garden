@@ -38,7 +38,7 @@ export default function EntryFlow(props: EditFlow | { criteria: EntryCriteria })
         data-waiting-specs={key === "specs_on"} aria-current={index === current ? "step" : undefined}>
         <strong>{finished ? done : waiting}</strong>
         {"criteria" in props ? <label className={styles.stepDate}>
-          <EntryCriterion criteria={props.criteria} name={key ?? "completed_on"} label={label || "完了日"} date />
+          <EntryCriterion criteria={props.criteria} name={key ?? "completed_on"} label={label || "完了日"} date compact />
         </label> : key === "paid_on" ? <span><span className={styles.stepDateFull}>{date ?? "―"}</span><span className={styles.stepDateShortText}>{date ? shortDate(date) : "―"}</span></span> : key && editing &&
           <label className={styles.stepDate}>
             <span className={styles.stepDateShort} aria-hidden="true">{date ? shortDate(date) : "--/--/--"}</span>

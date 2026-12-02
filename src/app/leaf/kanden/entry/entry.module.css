@@ -342,3 +342,17 @@
 .categories > button:hover:not(:disabled) { border-color: var(--teal); }
 .categories > button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 .categories > button:disabled { opacity: .5; cursor: not-allowed; }
+
+/* 検索モード（Ctrl+G）：写メの場所は使わないので入力の欄を横いっぱいに・矢印の枠の欄は日付の欄と同じ高さで見出しを隠さない（2026-12-02） */
+.columns[data-search="true"] { grid-template-areas: "input"; grid-template-columns: minmax(0, 1fr); }
+.step input[type="text"] {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  inline-size: 100%;
+  max-inline-size: 8rem;
+  min-block-size: 0;
+  block-size: 1.5rem;
+  padding: 0 .3rem;
+  font-size: 11px;
+  text-align: center;
+}
