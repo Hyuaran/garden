@@ -44,13 +44,15 @@ describe("parseExportParams", () => {
     });
   });
 
-  it("allows exactly the circuits of WEB inbound in kintone 239 (133・164・165・166・185・186・192)", () => {
-    expect([...EXPORT_ALLOWED_CIRCUITS].sort((a, b) => a - b)).toEqual([133, 164, 165, 166, 185, 186, 192]);
-    expect(parseExportParams({ circuits: [164, 165, 166, 133, 186, 185, 192], ...RANGE }).circuits).toEqual([164, 165, 166, 133, 186, 185, 192]);
+  it("allows exactly the circuits of WEB inbound in kintone 239 (133・164・165・166・185・186・191・192)", () => {
+    expect([...EXPORT_ALLOWED_CIRCUITS].sort((a, b) => a - b)).toEqual([133, 164, 165, 166, 185, 186, 191, 192]);
+    expect(parseExportParams({ circuits: [164, 165, 166, 133, 186, 185, 191, 192], ...RANGE }).circuits).toEqual([164, 165, 166, 133, 186, 185, 191, 192]);
+    // フレッツ光の Yahoo! 用 0120-542-192 は回線 191（2026-11-13 から）
+    expect(parseExportParams({ circuits: [186, 191, 192], ...RANGE }).circuits).toEqual([186, 191, 192]);
     // 隣の番号は許可しない
     expect(() => parseExportParams({ circuits: [184], ...RANGE })).toThrow(/not allowed: 184/);
     expect(() => parseExportParams({ circuits: [187], ...RANGE })).toThrow(/not allowed: 187/);
-    expect(() => parseExportParams({ circuits: [191], ...RANGE })).toThrow(/not allowed: 191/);
+    expect(() => parseExportParams({ circuits: [190], ...RANGE })).toThrow(/not allowed: 190/);
     expect(() => parseExportParams({ circuits: [193], ...RANGE })).toThrow(/not allowed: 193/);
   });
 
