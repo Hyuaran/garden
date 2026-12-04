@@ -105,9 +105,11 @@ describe("配信v3の読み込み（外部接続はすべてモック）", () =>
     ];
     const roster = m.employeeMetrics.map((r, i) => ({ name: r.employeeName, current_team: "宮永チーム", kot_employee_id: String(i + 1) }));
     m.reportTelema = { acquired: 0, waiting: 0, ng: 0, ok: 0 };
-    const codes: Record<string, string> = { "ヒカリのプロ": "hikari-pro", "電気お申込み受付窓口": "denki-kaishi", "フレッツ": "flets" };
+    // 電気は本番と同じ形：数字は親の「電気開始受付センター」（denki-uketsuke）にあり、子の「電気お申込み受付窓口」（denki-kaishi）は回線なしで 0。本文は親の数字を子の名前で出す
+    const codes: Record<string, string> = { "ヒカリのプロ": "hikari-pro", "電気開始受付センター": "denki-uketsuke", "電気お申込み受付窓口": "denki-kaishi", "フレッツ": "flets" };
     const lpRow = (name: string) => ({ bizName: name, bizCode: codes[name], inbound: 15, outbound: 7, reportCustomers: { handled: 17, effective: 13 }, customerOrders: 1, registeredCounts: { preconfirmWaiting: 1, preconfirmNg: 0, applications: 1 } });
-    m.lp = { businesses: [lpRow("ヒカリのプロ"), lpRow("電気お申込み受付窓口"), lpRow("フレッツ")] as NonNullable<typeof m.lp>["businesses"], totals: null, notes: [], unregisteredExtensionSummary: null };
+    const emptyRow = (name: string) => ({ bizName: name, bizCode: codes[name], inbound: 0, outbound: 0, reportCustomers: { handled: 0, effective: 0 }, customerOrders: 0, registeredCounts: { preconfirmWaiting: 9, preconfirmNg: 9, applications: 9 } });
+    m.lp = { businesses: [lpRow("ヒカリのプロ"), lpRow("電気開始受付センター"), emptyRow("電気お申込み受付窓口"), lpRow("フレッツ")] as NonNullable<typeof m.lp>["businesses"], totals: null, notes: [], unregisteredExtensionSummary: null };
     m.lpFunnel = { businesses: m.lp.businesses.map(r => ({ bizCode: r.bizCode, answered: 8, inbound: 12, answerRate: 8 / 12, noRecord: r.bizName === "ヒカリのプロ" ? 2 : 0 })) as NonNullable<typeof m.lpFunnel>["businesses"], totals: null, notes: [], asOf: date };
     mocks.employees.mockResolvedValue(roster.map((person, i) => ({ key: i === 0 ? "key" : `key${i}`, code: person.kot_employee_id, divisionCode: "A" })));
     const result = await loadCallReportV3(client([point("コラボ", "collab", 1.2), point("でんき", "denki", 0.4), point("コラボLP", "collab", 1.6, "lp")]), m, roster);
