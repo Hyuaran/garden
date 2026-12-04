@@ -45,20 +45,31 @@ describe("buildEffectiveRateAlert", () => {
 describe("deliverEffectiveRateAlert", () => {
   it("対象がいれば指定の送り先へ送る", async () => {
     const send = vi.fn().mockResolvedValue(undefined);
-    const result = await deliverEffectiveRateAlert([row("A", 100, 10)], "dev", send);
+    const result = await deliverEffectiveRateAlert([row("A", 100, 10)], "dev", send, 0);
     expect(result).toEqual({ sent: true });
     expect(send).toHaveBeenCalledWith(expect.stringContaining("A　10.0%"), fetch, "dev");
   });
 
+  it("配信の後に並ぶよう、待ってから送る", async () => {
+    vi.useFakeTimers();
+    const send = vi.fn().mockResolvedValue(undefined);
+    const pending = deliverEffectiveRateAlert([row("A", 100, 10)], "live", send, 10_000);
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(send).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await pending).toEqual({ sent: true });
+    vi.useRealTimers();
+  });
+
   it("対象がいなければ送らない", async () => {
     const send = vi.fn();
-    expect(await deliverEffectiveRateAlert([row("A", 100, 50)], "live", send)).toEqual({ sent: false, reason: "no_targets" });
+    expect(await deliverEffectiveRateAlert([row("A", 100, 50)], "live", send, 0)).toEqual({ sent: false, reason: "no_targets" });
     expect(send).not.toHaveBeenCalled();
   });
 
   it("送信に失敗しても投げない（配信本体を止めない）", async () => {
     const send = vi.fn().mockRejectedValue(new Error("boom"));
     vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(await deliverEffectiveRateAlert([row("A", 100, 10)], "live", send)).toEqual({ sent: false, reason: "failed" });
+    expect(await deliverEffectiveRateAlert([row("A", 100, 10)], "live", send, 0)).toEqual({ sent: false, reason: "failed" });
   });
 });

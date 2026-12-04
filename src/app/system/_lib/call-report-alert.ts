@@ -41,14 +41,20 @@ function displayWidth(text: string) {
   return width;
 }
 
+// 配信本体（PDF つき）は Chatwork がファイルを受け取ってから発言になるので、すぐ送るとアラートが先に並ぶ（2026-12-04 17:05 の実例）。
+// 配信の後に並ぶよう、少し待ってから送る
+export const EFFECTIVE_RATE_ALERT_WAIT_MS = 10_000;
+
 // 配信本体を止めないよう、失敗はログだけ残して投げない
 export async function deliverEffectiveRateAlert(
   rows: AlertRow[],
   target: CallReportRoomTarget = "live",
   send: typeof sendCallReportMessage = sendCallReportMessage,
+  waitMs = EFFECTIVE_RATE_ALERT_WAIT_MS,
 ) {
   const text = buildEffectiveRateAlert(rows);
   if (!text) return { sent: false as const, reason: "no_targets" as const };
+  if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
   try {
     await send(text, fetch, target);
     return { sent: true as const };
