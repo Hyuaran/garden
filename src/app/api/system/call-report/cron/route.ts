@@ -10,6 +10,7 @@ import { buildCallReport } from "@/app/system/_lib/call-report";
 import { shouldDeliverAt } from "@/app/system/_lib/call-report-schedule";
 import { CallReportChatworkError } from "@/app/system/_lib/chatwork";
 import { deliverCallReport } from "@/app/system/_lib/call-report-delivery";
+import { deliverEffectiveRateAlert } from "@/app/system/_lib/call-report-alert";
 import { inferInnoveraDailyExtension } from "@/app/system/_lib/innovera-inference.server";
 
 export const runtime = "nodejs";
@@ -82,6 +83,8 @@ export async function GET(request: Request) {
     return NextResponse.json({ ok: false, ...base, error: "Chatwork送信に失敗しました", aggregateMs, postMs }, { status: 502 });
   }
   const postMs = Math.round(performance.now() - postStarted);
-  console.info("[system/call-report/cron] completed", { ...base, skipped: false, sent: true, aggregateMs, postMs });
-  return NextResponse.json({ ok: true, ...base, skipped: false, sent: true, aggregateMs, postMs });
+  // 有効率30%未満アラート（別メッセージ・失敗しても配信は成功のまま）
+  const alert = await deliverEffectiveRateAlert(filemaker.employeeMetrics);
+  console.info("[system/call-report/cron] completed", { ...base, skipped: false, sent: true, aggregateMs, postMs, alertSent: alert.sent });
+  return NextResponse.json({ ok: true, ...base, skipped: false, sent: true, aggregateMs, postMs, alertSent: alert.sent });
 }

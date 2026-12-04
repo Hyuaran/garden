@@ -8,6 +8,7 @@ import { loadLpContext } from "@/app/system/_lib/lp-context.server";
 import { buildCallReport, parseReportDate } from "@/app/system/_lib/call-report";
 import { CallReportChatworkError } from "@/app/system/_lib/chatwork";
 import { deliverCallReport } from "@/app/system/_lib/call-report-delivery";
+import { buildEffectiveRateAlert, deliverEffectiveRateAlert } from "@/app/system/_lib/call-report-alert";
 import { isEmployeeActive } from "@/lib/auth/employee-access";
 import type { GardenRole } from "@/app/root/_constants/types";
 import { MANAGER_VIEW_ROLES } from "@/lib/auth/view-roles";
@@ -96,7 +97,7 @@ export async function POST(request: Request) {
 
   if (input.mode === "preview") {
     console.info("[system/call-report] completed", { mode: input.mode, date, skipped: false, aggregateMs, postMs: 0 });
-    return NextResponse.json({ ok: true, skipped: false, text: report.text, summary, aggregateMs });
+    return NextResponse.json({ ok: true, skipped: false, text: report.text, alertText: buildEffectiveRateAlert(filemaker.employeeMetrics), summary, aggregateMs });
   }
 
   const postStarted = performance.now();
@@ -110,6 +111,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "Chatwork送信に失敗しました", elapsedMs: { aggregate: aggregateMs, post: postMs } }, { status: 502 });
   }
   const postMs = Math.round(performance.now() - postStarted);
-  console.info("[system/call-report] completed", { mode: input.mode, date, skipped: false, aggregateMs, postMs });
-  return NextResponse.json({ ok: true, skipped: false, sent: true, elapsedMs: { aggregate: aggregateMs, post: postMs } });
+  const alert = await deliverEffectiveRateAlert(filemaker.employeeMetrics, input.mode === "test" ? "dev" : "live");
+  console.info("[system/call-report] completed", { mode: input.mode, date, skipped: false, aggregateMs, postMs, alertSent: alert.sent });
+  return NextResponse.json({ ok: true, skipped: false, sent: true, alertSent: alert.sent, elapsedMs: { aggregate: aggregateMs, post: postMs } });
 }
