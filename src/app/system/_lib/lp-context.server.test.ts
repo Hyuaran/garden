@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { loadLpKintoneContext } from "./lp-context.server";
 import { loadLpCustomerOrderCounts } from "./lp-kintone";
 vi.mock("./lp-kintone", () => ({
-  loadLpScope: vi.fn(async () => [{ bizCode: "hikari", bizName: "ヒカリのプロ", customerApp: 226, circuitIds: [], recordOrder: 1 }]),
+  loadLpScope: vi.fn(async () => [{ bizCode: "hikari", bizName: "ヒカリのプロ", orderListNames: ["ヒカリのプロ"], customerApp: 226, circuitIds: [], recordOrder: 1 }]),
   loadLpCustomerOrderCounts: vi.fn(),
   unmatchedLpOrders: new WeakMap(),
   lpCustomerAppTokenEnv: vi.fn(() => "TOKEN"),

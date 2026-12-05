@@ -38,10 +38,21 @@ https://garden-os.net/system/call-metrics
 前確OK率：100.0％
 [/info]`);
   });
+  it("稼働時間の合計で割り、内線未登録の時間を除く", () => {
+    const m = fixture();
+    const employee = m.employeeMetrics[0];
+    m.employeeMetrics = [
+      { ...employee, workSeconds: 3600 },
+      { ...employee, employeeName: "2", workSeconds: 7200 },
+      { ...employee, employeeName: "（内線未登録） 123", workSeconds: 36000 },
+    ];
+    const text = report(m).text;
+    expect(text).toContain("従業員12名／56ｈ／総コール2,345回");
+    expect(text).toContain("平均コール数/ｈ：782回");
+  });
   it("ゼロの分母は -、対象外率は表示しない", () => {
     const m = fixture();
     m.employeeMetrics.forEach(r => { r.workSeconds = 0; r.effectiveCount = 0; });
-    m.reportV3!.hours = 0;
     m.reportTelema = { acquired: 0, waiting: 0, ok: 0, ng: 0 };
     m.lp!.businesses[0].reportCustomers = { handled: 0, effective: 0 };
     m.lp!.businesses[0].registeredCounts = { denominator: 0, preconfirmWaiting: 0, preconfirmNg: 0, applications: 0, won: 0, excluded: 0 };

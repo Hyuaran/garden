@@ -60,14 +60,14 @@ const formatLpCountUnit = (value: number | null | undefined) => value == null ? 
 
 // 本文 v3。受注は顧客一覧の受注日、前確内訳は登録日、顧客数は LP 回線のユニーク番号。
 // 記録なしがあるときだけ最後に「⚠Kintone記録なし：n件」。見出し行【WEBインバウンド】は置かない
-function lpBusinessBlock(row: LpBusinessMetricRow, funnel: LpFunnelBusiness | undefined, displayName = row.bizName) {
+function lpBusinessBlock(row: LpBusinessMetricRow, funnel: LpFunnelBusiness | undefined) {
   const registered = row.registeredCounts;
   const customers = row.reportCustomers;
   const denominator = customers?.handled ?? 0;
   const ok = registered?.applications;
   const ng = registered?.preconfirmNg;
   const lines = [
-    `■${displayName}`,
+    `■${row.bizName}`,
     `発着信：${formatLpCountUnit(row.inbound == null || row.outbound == null ? null : row.inbound + row.outbound)}（着信${formatLpCountUnit(row.inbound)}／発信${formatLpCountUnit(row.outbound)}）`,
   ];
   lines.push(
@@ -87,13 +87,9 @@ function buildLpBlock(metrics?: CallMetricsResponse) {
   const funnelByBiz = new Map((metrics.lpFunnel?.businesses ?? []).map((biz) => [biz.bizCode, biz]));
   // 並びは事業の番号で決める（名前は Kintone の事業マスタのまま。フレッツは「フレッツ光 お申し込み窓口」）。
   // 事業マスタで「稼働中」の事業だけが届くので、フレッツは稼働中になったら自動で出る。
-  // 電気は 2026-11-09 に LP が「電気お申込み受付窓口」（denki-kaishi・回線なし・親＝denki-uketsuke）へ切り替わったが、
-  // 回線（133・166＝INNOVERA の名前は「電気お申込み受付窓口センター」）と受注は親の denki-uketsuke に付いている。
-  // そのため電気の数字は親の行から取り、名前だけ子の名前で出す（以前は回線の無い子の行を出していて、ずっと 0 件だった・2026-12-04 営業の指摘）
   const businesses = metrics.lp.businesses;
-  const denkiName = businesses.find(row => row.bizCode === "denki-kaishi")?.bizName ?? "電気お申込み受付窓口";
   const order = ["hikari-pro", "denki-uketsuke", "flets"];
-  const blocks = order.flatMap(code => businesses.filter(row => row.bizCode === code).map(row => lpBusinessBlock(row, funnelByBiz.get(row.bizCode), code === "denki-uketsuke" ? denkiName : row.bizName)));
+  const blocks = order.flatMap(code => businesses.filter(row => row.bizCode === code).map(row => lpBusinessBlock(row, funnelByBiz.get(row.bizCode))));
   // 顧客一覧の受注で、リスト名 WEB_〇〇 の〇〇が事業の名前と違うもの（数え漏れを出さないため最後に知らせる）
   const unmatched = (metrics.lpUnmatchedOrders ?? []).map((o) => `${o.listName} ${formatLpCountUnit(o.count)}`);
   const warn = unmatched.length ? `\n\n⚠事業に結びつかない受注（リスト名を確認）：${unmatched.join("、")}` : "";
@@ -109,13 +105,17 @@ export function buildCallReport(summary: CallMetricsSummary, now = new Date(), m
   const telema = metrics?.reportTelema;
   const hours = metrics?.reportV3?.hours;
   const employeeCount = metrics?.reportV3?.employeeCount;
+  const workHours = (metrics?.employeeMetrics ?? []).reduce(
+    (seconds, row) => row.employeeName.startsWith("（内線未登録）") ? seconds : seconds + row.workSeconds,
+    0,
+  ) / 3600;
   const count = formatLpCountUnit;
   const text = `[info][title]テレマ コール集計ポータル 自動配信[/title]${formatDeliveryTime(now)}
 https://garden-os.net/system/call-metrics
 
 【アウトテレマ】従業員${employeeCount == null ? "-" : employeeCount.toLocaleString("ja-JP")}名／${hours == null ? "-" : hours}ｈ／総コール${summary.totalCalls.toLocaleString("ja-JP")}回
 平均コール数/人：${noTelemaCalls || !employeeCount ? "-" : `${Math.round(summary.totalCalls / employeeCount).toLocaleString("ja-JP")} 回`}
-平均コール数/ｈ：${hours != null && hours > 0 ? `${Math.round(summary.totalCalls / hours).toLocaleString("ja-JP")}回` : "-"}
+平均コール数/ｈ：${workHours > 0 ? `${Math.round(summary.totalCalls / workHours).toLocaleString("ja-JP")}回` : "-"}
 有効率：${noTelemaCalls ? "-" : rate(summary.effectiveRate)}
 受注数：${count(telema?.acquired)}（前確待ち${count(telema?.waiting)}／前確NG${count(telema?.ng)}／前確OK${count(telema?.ok)}）
 受注率：${formatLpRate(telema && summary.totalEffective ? telema.acquired / summary.totalEffective : null)}

@@ -82,13 +82,13 @@ describe("本文v3の集計", () => {
   });
   it("事業を指定順に並べ、開始受付を除きフレッツを出し、LP受注率を出さない", () => {
     const m = normalizeCallMetricsRpc({ metrics: [{ call_count: 172 }] }, { from: date, to: date, listName: null, employeeName: null });
-    const codes: Record<string, string> = { "ヒカリのプロ": "hikari-pro", "電気お申込み受付窓口": "denki-kaishi", "フレッツ": "flets", "電気開始受付センター": "denki-uketsuke" };
+    const codes: Record<string, string> = { "ヒカリのプロ": "hikari-pro", "電気お申込み受付窓口": "denki-uketsuke", "フレッツ": "flets" };
     const business = (bizName: string) => ({ bizCode: codes[bizName], bizName, inbound: 15, outbound: 7, reportCustomers: { handled: 17, effective: 13 }, customerOrders: 1 });
-    m.lp = { businesses: ["フレッツ", "電気開始受付センター", "電気お申込み受付窓口", "ヒカリのプロ"].map(business) as NonNullable<typeof m.lp>["businesses"], totals: null, notes: [], unregisteredExtensionSummary: null };
+    m.lp = { businesses: ["フレッツ", "電気お申込み受付窓口", "ヒカリのプロ"].map(business) as NonNullable<typeof m.lp>["businesses"], totals: null, notes: [], unregisteredExtensionSummary: null };
     m.reportV3 = { employeeCount: 7, hours: 109, points: "", ranking: "", warnings: [] };
     const text = buildCallReport(summarizeCallMetrics(m), new Date(date + "T06:00:00Z"), m).text!;
     expect(text).toContain("【アウトテレマ】従業員7名／109ｈ／総コール172回");
-    expect(text).toContain("平均コール数/ｈ：2回");
+    expect(text).toContain("平均コール数/ｈ：-");
     expect(text).toContain("有効顧客率：76.5％（13件）");
     expect(text).not.toContain("電気開始受付センター");
     expect(text.indexOf("■ヒカリのプロ")).toBeLessThan(text.indexOf("■電気お申込み受付窓口"));

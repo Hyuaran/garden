@@ -38,8 +38,8 @@ const INNOVERA = {
 };
 
 const LP_SCOPE = [
-  { bizCode: "hikari-pro", bizName: "ヒカリのプロ", customerApp: 226, circuitIds: [164, 165], recordOrder: 1 },
-  { bizCode: "denki-uketsuke", bizName: "電気開始受付センター", customerApp: 235, circuitIds: [166, 133], recordOrder: 2 },
+  { bizCode: "hikari-pro", bizName: "ヒカリのプロ", orderListNames: ["ヒカリのプロ"], customerApp: 226, circuitIds: [164, 165], recordOrder: 1 },
+  { bizCode: "denki-uketsuke", bizName: "電気開始受付センター", orderListNames: ["電気開始受付センター"], customerApp: 235, circuitIds: [166, 133], recordOrder: 2 },
 ];
 
 function fmRow(employeeName: string, callCount: number): EmployeeCallMetricRow {

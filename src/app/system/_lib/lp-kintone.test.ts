@@ -7,7 +7,7 @@ vi.mock("@/lib/kintone/records", () => ({
   getAllRecords: (...args: unknown[]) => getAllRecords(...args),
 }));
 
-import { loadLpCustomerOrderCounts, countLpRegisteredRecords, countLpApplications, loadLpCustomerRecords, loadLpScope, type LpCustomerRecord } from "./lp-kintone";
+import { loadLpCustomerOrderCounts, unmatchedLpOrders, countLpRegisteredRecords, countLpApplications, loadLpCustomerRecords, loadLpScope, type LpCustomerRecord } from "./lp-kintone";
 
 const v = (value: unknown) => ({ value });
 
@@ -45,8 +45,8 @@ describe("loadLpScope（kintone 239 事業マスタ）", () => {
     expect(String(query)).toContain('status in ("稼働中")');
     expect(fields).toContain("lines");
     expect(scope).toEqual([
-      { bizCode: "hikari-pro", bizName: "ヒカリのプロ", customerApp: 226, circuitIds: [164, 165], recordOrder: 1 },
-      { bizCode: "denki-uketsuke", bizName: "電気開始受付センター", customerApp: 235, circuitIds: [166, 133], recordOrder: 2 },
+      { bizCode: "hikari-pro", bizName: "ヒカリのプロ", orderListNames: ["ヒカリのプロ"], customerApp: 226, circuitIds: [164, 165], recordOrder: 1 },
+      { bizCode: "denki-uketsuke", bizName: "電気開始受付センター", orderListNames: ["電気開始受付センター"], customerApp: 235, circuitIds: [166, 133], recordOrder: 2 },
     ]);
   });
 
@@ -153,11 +153,36 @@ describe("登録日基準の配信集計", () => {
 });
 
 
+it("回線のない子を親にまとめ、電気の新旧名とフレッツの別名で受注を数える", async () => {
+  vi.stubEnv("KINTONE_LP_BIZ_MASTER_TOKEN", "token-239");
+  vi.stubEnv("KINTONE_KANRI_CUSTOMER_TOKEN", "orders-token");
+  try {
+    getRecords.mockResolvedValue([
+      { $id: v("1"), biz_code: v("denki-uketsuke"), biz_name: v("電気開始受付センター"), customer_app: v("235"), lines: v([{ value: { circuit_id: v("166") } }, { value: { circuit_id: v("133") } }]) },
+      { $id: v("2"), biz_code: v("denki-kaishi"), biz_name: v("電気お申込み受付窓口"), customer_app: v("226"), lines: v([]), parent_biz: v("denki-uketsuke") },
+      { $id: v("3"), biz_code: v("flets"), biz_name: v("フレッツ光 お申し込み窓口"), customer_app: v("251") },
+    ]);
+    const scope = (await loadLpScope())!;
+    expect(getRecords).toHaveBeenLastCalledWith(239, "token-239", expect.any(String), expect.arrayContaining(["parent_biz"]));
+    expect(scope).toEqual([
+      { bizCode: "denki-uketsuke", bizName: "電気お申込み受付窓口", orderListNames: ["電気お申込み受付窓口", "電気開始受付センター"], customerApp: 235, circuitIds: [166, 133], recordOrder: 1 },
+      { bizCode: "flets", bizName: "フレッツ光 お申し込み窓口", orderListNames: ["フレッツ光 お申し込み窓口", "フレッツ西日本LP"], customerApp: 251, circuitIds: [], recordOrder: 3 },
+    ]);
+    getAllRecords.mockResolvedValue(["電気開始受付センター", "電気お申込み受付窓口", "フレッツ西日本LP", "不一致"]
+      .map(name => ({ B_リスト名: v(`WEB_${name}`), 受注日: v("2026-12-04") })));
+    const counts = await loadLpCustomerOrderCounts(scope, "2026-12-04", "2026-12-04");
+    expect(counts).toEqual(new Map([["denki-uketsuke", 2], ["flets", 1]]));
+    expect(unmatchedLpOrders.get(counts!)).toEqual(new Map([["WEB_不一致", 1]]));
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 describe("顧客一覧の受注日集計", () => {
   afterEach(() => vi.unstubAllEnvs());
   const scope = [
-    { bizCode: "hikari", bizName: "ヒカリのプロ", customerApp: 226, circuitIds: [], recordOrder: 1 },
-    { bizCode: "denki", bizName: "電気開始受付センター", customerApp: 235, circuitIds: [], recordOrder: 2 },
+    { bizCode: "hikari", bizName: "ヒカリのプロ", orderListNames: ["ヒカリのプロ"], customerApp: 226, circuitIds: [], recordOrder: 1 },
+    { bizCode: "denki", bizName: "電気開始受付センター", orderListNames: ["電気開始受付センター"], customerApp: 235, circuitIds: [], recordOrder: 2 },
   ];
   it("リスト名の完全一致と受注日の期間で数える", async () => {
     vi.stubEnv("KINTONE_KANRI_CUSTOMER_TOKEN", "orders-token");

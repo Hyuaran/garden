@@ -129,7 +129,7 @@ export function lpFunnelCalcNotes(result: LpFunnelResult) {
 
 export const LP_FUNNEL_LEAD_NOTE = "数字は集計した時点の状態です。折り返しや対応状況は後から変わるので、前日の数字も更新されます。";
 export const LP_FUNNEL_FILTER_NOTE = "WEBインバウンドは事業ごとの数字です。リスト名・従業員名の絞り込みは効きません。";
-export const LP_FUNNEL_START_NOTE = "フォームと結果は kintone の記録がある期間だけ（ヒカリのプロ＝2026-06-05〜・電気開始受付センター＝2026-08-21〜）。INNOVERA の写しは 2026-01-01 から。それより前の期間は参考値です。";
+export const LP_FUNNEL_START_NOTE = "フォームと結果は kintone の記録がある期間だけ（ヒカリのプロ＝2026-06-05〜・電気お申込み受付窓口＝2026-08-21〜）。INNOVERA の写しは 2026-01-01 から。それより前の期間は参考値です。";
 
 // 定義方法の 6 表目「WEBインバウンドの対応と結果」（仕様書 v1.7 §5.6.6）
 export const LP_FUNNEL_DEFINITIONS: string[][] = [

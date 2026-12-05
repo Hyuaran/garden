@@ -20,8 +20,8 @@ const jst = (text: string) => new Date(`${text.replace(" ", "T")}:00+09:00`).toI
 const AS_OF = new Date("2026-10-13T23:59:59+09:00");
 const DAY = "2026-10-13";
 
-const HIKARI: LpScopeBusiness = { bizCode: "hikari-pro", bizName: "ヒカリのプロ", customerApp: 226, circuitIds: [164, 165], recordOrder: 1 };
-const DENKI: LpScopeBusiness = { bizCode: "denki", bizName: "電気開始受付センター", customerApp: 235, circuitIds: [166, 133], recordOrder: 2 };
+const HIKARI: LpScopeBusiness = { bizCode: "hikari-pro", bizName: "ヒカリのプロ", orderListNames: ["ヒカリのプロ"], customerApp: 226, circuitIds: [164, 165], recordOrder: 1 };
+const DENKI: LpScopeBusiness = { bizCode: "denki", bizName: "電気開始受付センター", orderListNames: ["電気開始受付センター"], customerApp: 235, circuitIds: [166, 133], recordOrder: 2 };
 const SCOPE = [HIKARI, DENKI];
 
 function inboundCall(circuit: number, number: string, time: string, status: number, callee: string | null = status === 1 ? "2003" : ""): LpFunnelInboundCall {
@@ -323,7 +323,7 @@ describe("buildLpFunnel（§13 の検算表・as_of=2026-10-13 23:59:59）", () 
 });
 
 describe("buildLpFunnel（個別の決まり）", () => {
-  const BIZ: LpScopeBusiness = { bizCode: "x", bizName: "テスト事業", customerApp: 226, circuitIds: [164], recordOrder: 1 };
+  const BIZ: LpScopeBusiness = { bizCode: "x", bizName: "テスト事業", orderListNames: ["テスト事業"], customerApp: 226, circuitIds: [164], recordOrder: 1 };
 
   function single(records: LpCustomerRecord[] | null, calls: LpFunnelCalls | null, asOf = AS_OF): LpFunnelBusiness {
     return buildLpFunnel({ from: DAY, to: DAY, asOf, scope: [BIZ], recordsByApp: recordsMap([[226, records]]), calls }).businesses[0];

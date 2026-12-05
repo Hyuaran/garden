@@ -3,6 +3,7 @@ import { getAllRecords, getRecords, type KintoneRecord } from "@/lib/kintone/rec
 export type LpScopeBusiness = {
   bizCode: string;
   bizName: string;
+  orderListNames: string[];
   customerApp: number;
   circuitIds: number[];
   recordOrder: number;
@@ -28,7 +29,9 @@ const CUSTOMER_APP_CONFIG: Record<number, { tokenEnv: string; statusField: strin
 };
 
 // 回線 ID は 239 の子テーブル「回線番号」（コード lines・子 circuit_id）の中にある
-const BIZ_FIELDS = ["$id", "biz_code", "biz_name", "customer_app", "lines"] as const;
+const BIZ_FIELDS = ["$id", "biz_code", "biz_name", "customer_app", "lines", "parent_biz"] as const;
+// 顧客一覧のリスト名が窓口名と違うもの・2026-12-04 確認
+const LP_ORDER_LIST_ALIASES: Record<string, string[]> = { flets: ["フレッツ西日本LP"] };
 const PHONE_FIELDS = ["phone", "電話番号_ハイフンなし", "携帯番号_ハイフンなし", "架電連絡先"] as const;
 
 function value(record: KintoneRecord, field: string): unknown {
@@ -89,13 +92,31 @@ export async function loadLpScope(): Promise<LpScopeBusiness[] | null> {
   const token = process.env.KINTONE_LP_BIZ_MASTER_TOKEN;
   if (!token) return null;
   const records = await getRecords(LP_BIZ_MASTER_APP_ID, token, 'status in ("稼働中") order by $id asc', BIZ_FIELDS);
-  return records.map((record, index) => ({
-    bizCode: text(record, "biz_code") ?? String(numberValue(record, "$id") ?? index + 1),
-    bizName: text(record, "biz_name") ?? "事業名未設定",
-    customerApp: numberValue(record, "customer_app") ?? 0,
-    circuitIds: tableCircuitIds(value(record, "lines")),
-    recordOrder: numberValue(record, "$id") ?? index + 1,
-  }));
+  const businesses = records.map((record, index) => {
+    const recordOrder = numberValue(record, "$id") ?? index + 1;
+    const bizCode = text(record, "biz_code") ?? String(recordOrder);
+    const bizName = text(record, "biz_name") ?? "事業名未設定";
+    const business: LpScopeBusiness = {
+      bizCode,
+      bizName,
+      orderListNames: [bizName, ...(LP_ORDER_LIST_ALIASES[bizCode] ?? [])],
+      customerApp: numberValue(record, "customer_app") ?? 0,
+      circuitIds: tableCircuitIds(value(record, "lines")),
+      recordOrder,
+    };
+    return { business, parentCode: text(record, "parent_biz") };
+  });
+  const byCode = new Map(businesses.map(({ business }) => [business.bizCode, business]));
+  const merged = new Set<LpScopeBusiness>();
+  for (const { business, parentCode } of businesses) {
+    if (business.circuitIds.length || !parentCode || parentCode === business.bizCode) continue;
+    const parent = byCode.get(parentCode);
+    if (!parent) continue;
+    parent.bizName = business.bizName;
+    parent.orderListNames = [...new Set([...business.orderListNames, ...parent.orderListNames])];
+    merged.add(business);
+  }
+  return businesses.map(({ business }) => business).filter(business => !merged.has(business));
 }
 
 export async function loadLpCustomerRecords(app: number): Promise<LpCustomerRecord[] | null> {
@@ -191,7 +212,7 @@ export async function loadLpCustomerOrderCounts(scope: LpScopeBusiness[], from: 
       const day = text(record, "受注日");
       const listName = text(record, "B_リスト名")?.trim() ?? "";
       if (!day || day < from || day > to || !listName.startsWith("WEB_")) continue;
-      const biz = scope.find(b => listName === `WEB_${b.bizName}`);
+      const biz = scope.find(b => b.orderListNames.includes(listName.slice("WEB_".length)));
       if (biz) counts.set(biz.bizCode, (counts.get(biz.bizCode) ?? 0) + 1);
       else unmatched.set(listName, (unmatched.get(listName) ?? 0) + 1);
     }
