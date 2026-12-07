@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { reportEmployeeCount, reportOrders, reportPoints, reportRanking, telemaEmployees } from "./call-report-v3";
+import { reportEmployeeCount, reportWorkSeconds, reportOrders, reportPoints, reportRanking, telemaEmployees } from "./call-report-v3";
 import { kotReportHours } from "./call-report-v3.server";
 import { buildCallReport } from "./call-report";
 import { normalizeCallMetricsRpc, summarizeCallMetrics } from "./call-metrics";
@@ -31,6 +31,9 @@ describe("本文v3の集計", () => {
     expect(kotReportHours([{ date, dailySchedules: [{ date, employeeKey: "0", clockInSchedule: date + "T10:00+09:00", clockOutSchedule: date + "T17:00+09:00" }] }], date, people, codes)).toBe(7);
     expect(() => kotReportHours([{ date, dailySchedules: [scheduled("0", "bad")] }], date, people, codes)).toThrow();
     expect(reportEmployeeCount([metric("宮永　ひかり", 0, 0), metric("小泉 翔", 0, 0), metric("上田 太郎", 0, 0), metric("無所属 太郎", 0, 0)], people)).toBe(2);
+    // 平均コール数/ｈの時間も人数と同じ人だけ（前確の上田・チーム無しは外す）
+    const worked = (name: string, hours: number) => ({ ...metric(name, 0, 0), workSeconds: hours * 3600 });
+    expect(reportWorkSeconds([worked("宮永　ひかり", 5), worked("小泉 翔", 3), worked("上田 太郎", 7), worked("無所属 太郎", 2)], people)).toBe(8 * 3600);
     expect(() => kotReportHours(raw, "2026-11-11", people, codes)).toThrow();
     expect(() => kotReportHours([{ date, employeeCode: "1", employeeKey: "1" }], date, people, codes)).toThrow();
   });

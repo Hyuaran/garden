@@ -105,10 +105,11 @@ export function buildCallReport(summary: CallMetricsSummary, now = new Date(), m
   const telema = metrics?.reportTelema;
   const hours = metrics?.reportV3?.hours;
   const employeeCount = metrics?.reportV3?.employeeCount;
-  const workHours = (metrics?.employeeMetrics ?? []).reduce(
+  // 平均コール数/ｈ＝総コール ÷ 従業員数に数えた人の稼働時間の合計（前確の上田さんは人数と同じく外す・2026-12-07 論点 7 案A）
+  const workHours = (metrics?.reportV3?.workSeconds ?? (metrics?.employeeMetrics ?? []).reduce(
     (seconds, row) => row.employeeName.startsWith("（内線未登録）") ? seconds : seconds + row.workSeconds,
     0,
-  ) / 3600;
+  )) / 3600;
   const count = formatLpCountUnit;
   const text = `[info][title]テレマ コール集計ポータル 自動配信[/title]${formatDeliveryTime(now)}
 https://garden-os.net/system/call-metrics

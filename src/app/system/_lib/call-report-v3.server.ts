@@ -3,7 +3,7 @@ import { CONSTRUCTION_FIELDS } from "@/lib/product-points";
 import { getAllRecords } from "@/lib/kintone/records";
 import { loadPoints } from "@/app/soil/product-points/server";
 import { creditApps, safeFetchCredit } from "../kanri/_lib/kanri-import.server";
-import { reportEmployeeCount, reportOrders, reportPoints, reportRanking, telemaEmployees, type ReportEmployee } from "./call-report-v3";
+import { reportEmployeeCount, reportWorkSeconds, reportOrders, reportPoints, reportRanking, telemaEmployees, type ReportEmployee } from "./call-report-v3";
 import type { CallMetricsResponse } from "./call-metrics";
 
 import { fetchKotDailySchedules, kotDailySchedulesPath, fetchKotEmployees, isKotUnavailable } from "@/app/root/_lib/kot-api";
@@ -124,5 +124,5 @@ export async function loadCallReportV3(client: PointClient, metrics: CallMetrics
     points = aggregated.text;
     warnings.push(...aggregated.warnings);
   } catch { warnings.push("⚠テレマ全体のポイントを集計できませんでした"); }
-  return { ...metrics, reportV3: { hours, employeeCount: reportEmployeeCount(metrics.employeeMetrics, employees), ranking: reportRanking(metrics.employeeMetrics), points, warnings } };
+  return { ...metrics, reportV3: { hours, workSeconds: reportWorkSeconds(metrics.employeeMetrics, employees), employeeCount: reportEmployeeCount(metrics.employeeMetrics, employees), ranking: reportRanking(metrics.employeeMetrics), points, warnings } };
 }

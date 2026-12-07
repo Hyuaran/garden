@@ -13,6 +13,8 @@ export type ReportEmployee = {
 export type CallReportV3 = {
   employeeCount: number;
   hours: number | null;
+  // 平均コール数/ｈの割る数＝従業員数に数えた人（四チーム・上田を除く）の稼働時間の合計（秒）。論点 12/05-7 案A
+  workSeconds?: number;
   ranking: string;
   points: string;
   warnings: string[];
@@ -26,6 +28,10 @@ export function telemaEmployees(employees: ReportEmployee[]) {
 export function reportEmployeeCount(rows: EmployeeCallMetricRow[], employees: ReportEmployee[]) {
   const names = new Set(rows.filter(r => r.callCount > 0).map(r => normalizedName(r.employeeName)));
   return telemaEmployees(employees).filter(e => names.has(normalizedName(e.name)) || names.has(normalizedName(e.filemaker_employee_name))).length;
+}
+export function reportWorkSeconds(rows: EmployeeCallMetricRow[], employees: ReportEmployee[]) {
+  const names = new Set(telemaEmployees(employees).flatMap(e => [normalizedName(e.name), normalizedName(e.filemaker_employee_name)]).filter(Boolean));
+  return rows.filter(r => r.callCount > 0 && names.has(normalizedName(r.employeeName))).reduce((sum, r) => sum + r.workSeconds, 0);
 }
 export function reportRanking(rows: EmployeeCallMetricRow[]) {
   const lines: string[] = [];
