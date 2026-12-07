@@ -41,7 +41,7 @@ function record(
   recordSeq += 1;
   return {
     id: String(recordSeq),
-    createdAt: options.createdAt ? jst(options.createdAt) : jst("2026-10-01 10:00"),
+    createdAt: options.createdAt ? jst(options.createdAt) : jst("2026-10-13 10:00"),
     status,
     assignee: "担当A",
     source: "source" in options ? options.source : "",
@@ -425,9 +425,23 @@ describe("buildLpFunnel（個別の決まり）", () => {
     expect(biz.callbackConnected).toBe(0);
   });
 
+  it.each([
+    ["前日の記録に当たる入電応答", "2026-10-12 23:59", 1, 0, 1],
+    ["前日の記録に当たる折り返し", "2026-10-12 23:59", 3, 0, 1],
+    ["当日の記録に当たる入電応答", "2026-10-13 00:00", 1, 1, 0],
+  ] as const)("%s の結果を JST の日付で判定する", (_label, createdAt, status, won, excluded) => {
+    const number = "09011110014";
+    const biz = single([record(number, "前確OK", { createdAt })], {
+      inbound: [inboundCall(164, number, "2026-10-13 12:00", status)],
+      outbound: status === 3 ? [outboundCall("2003", number, "2026-10-13 13:00", 1)] : [],
+    });
+    expect(biz).toMatchObject({ spoke: 1, won, excluded, inProgress: 0, lost: 0, noRecord: 0 });
+    expect(biz.calcNotes).toEqual(excluded ? ["前からのお客様の電話 1 件は対象外に数えました"] : []);
+  });
+
   it("対応状況が未知の値→「対応中」に入れて calcNotes に残す", () => {
     const biz = single(
-      [record("09011110011", "保留中", { createdAt: "2026-10-01 10:00" })],
+      [record("09011110011", "保留中")],
       { inbound: [inboundCall(164, "09011110011", "2026-10-13 12:00", 1)], outbound: [] },
     );
     expect(biz.inProgress).toBe(1);
@@ -445,14 +459,14 @@ describe("buildLpFunnel（個別の決まり）", () => {
       [
         record("09011110013", "申込み", { createdAt: "2026-09-01 10:00" }),
         record("09011110013", "見送り", { createdAt: "2026-10-10 10:00" }),
-        record("09011110013", "申込み", { createdAt: "2026-10-12 10:00" }),
+        record("09011110013", "申込み", { createdAt: "2026-10-13 10:00" }),
       ],
       { inbound: [inboundCall(164, "09011110013", "2026-10-13 12:00", 1)], outbound: [] },
     );
     expect(biz.won).toBe(1);
     expect(biz.lost).toBe(0);
     const duplicated = single(
-      [record("09011110013", "見送り", { createdAt: "2026-10-10 10:00" }), record("09011110013", "重複", { createdAt: "2026-10-12 10:00" })],
+      [record("09011110013", "見送り", { createdAt: "2026-10-13 09:00" }), record("09011110013", "重複", { createdAt: "2026-10-13 10:00" })],
       { inbound: [inboundCall(164, "09011110013", "2026-10-13 12:00", 1)], outbound: [] },
     );
     expect(duplicated.lost).toBe(1);

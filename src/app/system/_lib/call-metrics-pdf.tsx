@@ -120,7 +120,7 @@ const employeeColumnGroups: ColumnGroup[] = [{ label: "テレマ", span: 15 }, {
 const employeeColumns: Column<EmployeeCallMetricRow>[] = [
   { label: "社員名", width: 80, value: (r) => r.employeeName, align: "left" },
   { label: "稼働時間", width: 48, value: (r) => fm(r, formatWorkTime(r.workSeconds)) },
-  { label: "通話時間", width: 48, value: (r) => maybeTime(r.talkSecondsOther) },
+  { label: "通話時間", width: 48, value: (r) => r.callCount === 0 ? "-" : maybeTime(r.talkSecondsOther) },
   { label: "コール数", width: 39, value: (r) => fm(r, r.callCount.toLocaleString("ja-JP")) },
   { label: "コール数/h", width: 52, value: (r) => fm(r, formatCallsPerWorkHour(r.callCount, r.workSeconds)) },
   { label: "有効数", width: 34, value: (r) => fm(r, r.effectiveCount.toLocaleString("ja-JP")) },
@@ -167,7 +167,8 @@ const DEFINITIONS = [
   ["リスト絞り込み時の稼働時間", "リストで絞り込んだ場合、稼働時間はそのリストを架電していた時間の幅になります。"],
   ["Excel集計表との差", "※ 従来のExcel集計表は休憩を引いていないため、こちらの方が短く出ます。"],
   ["リスト数・回転数・リスト受注率", "リストデータ取込後に対応"],
-  ["通話時間と WEBインバウンド（ランディングページ）", "INNOVERA の通話秒数、ランディングページの回線の応答・発信・通話時間、kintone の申込み件数を表示します。取得できない値は「-」です。席が固定でない人は、その日のコール履歴と通話先の番号が同じ INNOVERA の発信から席（内線）を推定して数えます（打刻で席を入れた日はそちらを使います）。" + EMPLOYEE_WEB_DISPLAY_NOTE],
+  ["通話時間", "INNOVERA の通話秒数のうち、その日の最初のコールから最後のコールまでの間（稼働時間と同じ範囲）に始まった、WEB の回線以外の通話の合計です。コールが 0 件の場合は「-」です。"],
+  ["WEBインバウンド（ランディングページ）", "ランディングページの回線の応答・発信・通話時間、kintone の申込み件数を表示します。取得できない値は「-」です。席が固定でない人は、その日のコール履歴と通話先の番号が同じ INNOVERA の発信から席（内線）を推定して数えます（打刻で席を入れた日はそちらを使います）。" + EMPLOYEE_WEB_DISPLAY_NOTE],
 ];
 
 // ヘッダ帯の「INNOVERA 最終取込 HH:MM」（JST）。20 分以上前なら赤字で「INNOVERA 取込停止中（最終 HH:MM）」（§7.2）

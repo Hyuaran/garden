@@ -109,7 +109,7 @@ describe("call metrics PDF", () => {
 
   it("WEBインバウンドの表A・表Bを別ページの全幅に描く", async () => {
     const emptyWeb = { ...employee(1), employeeName: "WEB実績なし", lpAnswered: 0, lpOutbound: 0, lpTalkSeconds: 0, lpApplications: 0 };
-    const activeWeb = { ...emptyWeb, employeeName: "WEB申込あり", lpApplications: 1 };
+    const activeWeb = { ...emptyWeb, employeeName: "WEB申込あり", callCount: 0, talkSecondsOther: 6727, lpApplications: 1 };
     const buffer = await renderCallMetricsPdf({ ...fixture, employeeMetrics: [emptyWeb, activeWeb], lpFunnel: {
       ...funnelFixture,
       businesses: ["ヒカリのプロ", "電気開始受付センター", "第三事業"].map((bizName, index) => ({
@@ -124,6 +124,11 @@ describe("call metrics PDF", () => {
     const webLeft = 28 + [80, 48, 48, 39, 52, 34, 37, 31, 37, 31, 48, 25, 25, 25, 25].reduce((a, b) => a + b, 0);
     for (const [name, expected] of [["WEB実績なし", ["-", "-", "-", "-"]], ["WEB申込あり", ["0", "0", "0:00:00", "1"]]] as const) {
       const nameItem = firstItems.find(item => item.str === name)!;
+      if (name === "WEB申込あり") {
+        const talkLeft = 28 + 80 + 48;
+        const talkItems = firstItems.filter(item => item.str.trim() && item.transform[4] >= talkLeft && item.transform[4] < talkLeft + 48 && Math.abs(item.transform[5] - nameItem.transform[5]) < 0.1);
+        expect(talkItems.map(item => item.str)).toEqual(["-"]);
+      }
       const values = firstItems.filter(item => item.str.trim() && item.transform[4] >= webLeft && Math.abs(item.transform[5] - nameItem.transform[5]) < 0.1);
       expect(values.map(item => item.str)).toEqual(expected);
       await firstPage.getOperatorList();

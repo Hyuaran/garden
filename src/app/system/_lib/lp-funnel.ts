@@ -419,6 +419,7 @@ function buildBusiness(
   // --- 結果（§5.6.4） ---
   const recordIndex = hasRecords ? buildRecordIndex(records) : null;
   const results = { won: 0, inProgress: 0, lost: 0, excluded: 0, noRecord: 0 };
+  let previousCustomerCalls = 0;
   const unknownStatuses = new Map<string, number>();
   const noRecordList: LpFunnelBusiness["noRecordList"] = [];
   if (hasRecords && hasCalls) {
@@ -431,6 +432,12 @@ function buildBusiness(
         noRecordList.push({ startTime: item.firstCall?.start_time ?? "", number: item.number ?? "", extension: item.extension });
         continue;
       }
+      const createdAt = item.kind === "form" ? null : parseTime(record.createdAt);
+      if (createdAt && jstDateString(createdAt) < input.from) {
+        results.excluded += 1;
+        previousCustomerCalls += 1;
+        continue;
+      }
       const { key, unknown } = resultOf(record.status);
       results[key] += 1;
       if (unknown) {
@@ -439,6 +446,7 @@ function buildBusiness(
       }
     }
   }
+  if (previousCustomerCalls > 0) calcNotes.push(`前からのお客様の電話 ${previousCustomerCalls} 件は対象外に数えました`);
   for (const [label, count] of unknownStatuses) {
     calcNotes.push(`対応状況「${label}」は定義表に無い値のため「対応中」に数えました（${count} 件）`);
   }

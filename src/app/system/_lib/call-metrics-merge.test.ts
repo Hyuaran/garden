@@ -132,7 +132,8 @@ describe("mergeCallMetrics（3 系統の合流）", () => {
     const names = result.employeeMetrics.map((row) => row.employeeName);
     expect(names).toContain("藤木　誠希");
     expect(byName(result, "藤木　誠希")).toMatchObject({ callCount: 0, lpApplications: 3, lpOutbound: 14 });
-    expect(names).not.toContain("宮永　ひかり");
+    expect(byName(result, "宮永　ひかり")).toMatchObject({ callCount: 0, lpApplications: 0, lpOutbound: 13 });
+    expect(names).not.toContain("毛利　祐星");
   });
 
   it("「（内線未登録）n席」は LP の数字が 1 以上の席だけを数え、末尾に出る", () => {
@@ -173,4 +174,30 @@ describe("isInnoveraStopped", () => {
     expect(isInnoveraStopped("2026-10-14T14:31:00Z", new Date("2026-10-14T14:50:00Z"))).toBe(false);
     expect(isInnoveraStopped(null, NOW)).toBe(true);
   });
+});
+
+it("WEB応答だけの在籍者を一度だけ載せ、人別の合計を事業別と揃える", () => {
+  const result = merge([fmRow("毛利", 5)], {
+    rootEmployees: [
+      ...ROOT,
+      { employee_id: "web", name: "上田　前確", is_active: true },
+      { employee_id: "zero", name: "WEB実績なし", is_active: true },
+      { employee_id: "inactive", name: "退職者", is_active: false },
+    ],
+    innovera: {
+      has_rows: true,
+      employee_metrics: [
+        { employee_id: "web", lp_answered: 1, lp_talk_seconds: 147 },
+        { employee_id: "zero", lp_answered: 0, lp_outbound: 0, lp_talk_seconds: 0, talk_seconds_other: 60 },
+        { employee_id: "inactive", lp_answered: 1 },
+        { employee_id: "EMP-2010", lp_answered: 2 },
+        { employee_id: "EMP-1523", lp_answered: 1 },
+      ],
+      circuit_metrics: [{ circuit_id: 164, answered: 4 }],
+    },
+    lpApplicationCountsByBiz: new Map([["hikari-pro", new Map([["石原孝志朗", 1]])]]),
+  });
+  expect(result.employeeMetrics.map((row) => row.employeeName)).toEqual(["毛利", "石原　孝志朗", "上田　前確"]);
+  expect(byName(result, "上田　前確")).toMatchObject({ callCount: 0, workSeconds: 0, lpAnswered: 1, lpTalkSeconds: 147, lpApplications: 0 });
+  expect(result.employeeMetrics.reduce((total, row) => total + (row.lpAnswered ?? 0), 0)).toBe(result.lp?.totals?.answered);
 });

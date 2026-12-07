@@ -121,8 +121,10 @@ export function mergeCallMetrics(input: MergeInput): CallMetricsResponse {
     for (const [name, count] of counts) applicationsByAssignee.set(name, (applicationsByAssignee.get(name) ?? 0) + count);
   }
 
+  const representedIds = new Set<string>();
   const rows: EmployeeCallMetricRow[] = input.filemaker.employeeMetrics.map((row) => {
     const root = rootByName.get(normalizeName(row.employeeName)) ?? rootByFmName.get(normalizeName(row.employeeName));
+    if (root?.employee_id) representedIds.add(String(root.employee_id));
     const innoveraRow = root?.employee_id ? innoveraByEmployee.get(String(root.employee_id)) : null;
     const appCount = applicationsByAssignee.get(normalizeLpAssigneeName(root?.name ?? row.employeeName));
     applicationsByAssignee.delete(normalizeLpAssigneeName(root?.name ?? row.employeeName));
@@ -136,10 +138,8 @@ export function mergeCallMetrics(input: MergeInput): CallMetricsResponse {
     };
   });
 
-  for (const [name, count] of applicationsByAssignee) {
-    if (name === "担当者未設定" || count <= 0) continue;
-    const root = rootByName.get(normalizeName(name));
-    if (!root) continue;
+  function appendLpRow(root: RootEmployeeForCallMetrics, name: string, count: number) {
+    if (root.employee_id) representedIds.add(String(root.employee_id));
     const innoveraRow = root.employee_id ? innoveraByEmployee.get(String(root.employee_id)) : null;
     rows.push({
       employeeName: root.name ?? name,
@@ -162,6 +162,26 @@ export function mergeCallMetrics(input: MergeInput): CallMetricsResponse {
       lpTalkSeconds: innoveraValue(innoveraRow?.lp_talk_seconds, innoveraRow, root, hasRows),
       lpApplications: count,
     });
+  }
+
+  for (const [name, count] of applicationsByAssignee) {
+    if (name === "担当者未設定" || count <= 0) continue;
+    const root = rootByName.get(normalizeName(name));
+    if (root) appendLpRow(root, name, count);
+  }
+
+  const rootById = buildRootMap(input.rootEmployees, (employee) => String(employee.employee_id ?? ""));
+  const representedNames = new Set(rows.map((row) => normalizeName(row.employeeName)));
+  for (const [id, metric] of innoveraByEmployee) {
+    const root = rootById.get(id);
+    if (!root?.name || !isActiveRoot(root) || representedIds.has(id)) continue;
+    const name = normalizeName(root.name);
+    const fmName = normalizeName(root.filemaker_employee_name);
+    if (!name || representedNames.has(name) || representedNames.has(fmName)) continue;
+    if (![metric.lp_answered, metric.lp_outbound, metric.lp_talk_seconds].some((value) => n(value) >= 1)) continue;
+    appendLpRow(root, root.name, 0);
+    representedNames.add(name);
+    if (fmName) representedNames.add(fmName);
   }
 
   const unassigned = (input.innovera?.unassigned ?? []).filter((row) => [row.lp_answered, row.lp_outbound, row.lp_talk_seconds, row.talk_seconds_other].some((value) => n(value) > 0));
