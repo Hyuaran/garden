@@ -284,7 +284,7 @@ export default function CallMetricsClient() {
             </tbody>
           </StickyTable></div>
           <h2>休憩時間割</h2>
-          <p className={styles.period}>※ 休憩の時間帯が変わったときは、この表と稼働時間の計算式を変更する必要のため、管理者へ問合せてください。</p>
+          <p className={styles.period}>※ 休憩の時間帯が変わったときは、この表と稼働時間の計算式を変更する必要があるため、管理者へ問合せてください。</p>
           <div className={`${styles.definitionTable} ${styles.definitionFit}`}><StickyTable>
             <thead><tr><th>回</th><th>開始</th><th>終了</th><th>長さ</th></tr></thead>
             <tbody>
