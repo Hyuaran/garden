@@ -20,7 +20,7 @@ export async function employeeRecord(context: Awaited<ReturnType<typeof requireS
   return { id: String(data.employee_id), number: String(data.employee_number ?? ""), name: context.name };
 }
 
-const columns = "id,set_id,kanri_no,kanri_no_raw,employee_name,acquisition,customer_name,has_denki,has_douryoku,has_gas,urgent_sw,sw_month,note,specs_status,submitted_at,updated_at,leaf_kanden_photo_sets(photo_count)";
+const columns = "id,set_id,kanri_no,kanri_no_raw,employee_name,acquisition,plan,customer_name,has_denki,has_douryoku,has_gas,urgent_sw,sw_month,note,specs_status,submitted_at,updated_at,leaf_kanden_photo_sets(photo_count)";
 type JoinedSubmission = Omit<Submission, "photo_count"> & { leaf_kanden_photo_sets: { photo_count: number } };
 
 function submissionsQuery() {

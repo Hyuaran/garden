@@ -25,10 +25,10 @@ export const serviceFields = [
   ["denki", "電灯"], ["douryoku", "動力"], ["gas", "ガス"],
 ] as const;
 export const applicationFields = [
-  "rep_kana", "rep_name", "pay_address", "apply_date", "usage", "applicant_kana", "applicant_name",
+  "rep_kana", "rep_name", "pay_address", "apply_date", "usage", "usage_code", "applicant_kana", "applicant_name",
   "applicant_tel", "prev_provider", "prev_kana", "prev_name", "prev_customer_no", "prev_supply_22",
   "invoice", "paper", "capacity", "capacity_douryoku", "gas_meter_no", "consent_terms",
-  "consent_privacy", "consent_cancel", "apply_code",
+  "consent_gas", "consent_gas_safety", "consent_cancel", "apply_code",
 ] as const;
 export const orderTextFields = [
   "kanri_no", "customer_name", "customer_kana", "postal_code", "address", "phone", "acquisition",

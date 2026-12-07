@@ -3,15 +3,15 @@ import { formatCustomerNumber, formatSupplyPoint } from "@/lib/leaf-kanden/sales
 import { acquisitionLabel, urgentLabel, type FormInput } from "@/lib/leaf-kanden/submissions";
 import styles from "./sales-form.module.css";
 
-export default function KandenSummary({ row, count, specs }: {
+export default function KandenSummary({ row, count }: {
   row: Omit<FormInput, "kanri_no_raw"> & { kanri_no_raw: string | null };
   count: number;
-  specs: string;
 }) {
   const values = [
     ["獲得種類", row.acquisition], ["PD番号", row.kanri_no_raw || "未入力"],
     ["獲得内容", acquisitionLabel(row)],
-    ["写メ", `${count} 枚`], ["諸元", specs], ["メモ", row.note || "—"],
+    ["写メ", `${count} 枚`], ["諸元", row.specs_choice], ["備考", row.note || "—"],
+    ...(row.sw_month && !row.urgent_sw ? [["SW希望月", `${row.sw_month}月`]] : []),
     ...(row.customer ? [
       ["照合結果", row.customer.outside ? "リスト外" : "リスト照合済み"],
       ["リスト名", row.customer.listName ?? ""],

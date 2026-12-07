@@ -7,7 +7,7 @@ import { pdKey } from "@/lib/leaf-kanden/sales-form";
 import { formEmployee, ownSubmission, recentSubmissions } from "@/lib/leaf-kanden/submissions.server";
 import {
   acquisitionLabel, dateInJapan, MAX_PHOTOS, MAX_PHOTO_BYTES, PHOTO_BUCKET, PHOTO_TYPES,
-  submissionError, urgentLabel, UUID, validSlot, type FormInput, type PhotoSlot, type Submission,
+  productFlags, submissionError, urgentLabel, UUID, validSlot, type FormInput, type PhotoSlot, type Submission,
 } from "@/lib/leaf-kanden/submissions";
 
 const uploadError = "写メを送れませんでした。もう一度お試しください。";
@@ -109,15 +109,13 @@ async function buildPdf(paths: string[]) {
 }
 
 export async function sendKandenForm(
-  id: string, input: FormInput | null, slots: PhotoSlot[], allowMissingSpecs: boolean,
+  id: string, input: FormInput | null, slots: PhotoSlot[],
 ): Promise<{ error: string } | { recent: Submission[] | null; updated?: Submission | null }> {
   const append = input === null;
   if (typeof id !== "string" || !UUID.test(id) || !validSlots(slots, append)) return { error: saveError };
-  const hasSpecs = slots.some(slot => slot.kind === "specs");
   if (!append) {
     const error = submissionError(input, slots);
     if (error) return { error };
-    if (!hasSpecs && allowMissingSpecs !== true) return { error: "諸元を添付するか、諸元待ちで送信してください。" };
   }
 
   const db = getSupabaseAdmin();
@@ -176,9 +174,9 @@ export async function sendKandenForm(
         id, employee_id: employee.id, employee_name: employee.name, employee_number: employee.number, kanri_no: kanriNo,
         ...(input && {
           acquisition: input.acquisition, kanri_no_raw: input.kanri_no_raw.trim() || null,
-          customer_name: input.customer_name.trim(), has_denki: input.has_denki, has_douryoku: input.has_douryoku,
-          has_gas: input.has_gas, urgent_sw: input.urgent_sw, sw_month: input.urgent_sw ? input.sw_month : null,
-          note: input.note.trim(), specs_status: hasSpecs ? "あり" : "諸元待ち",
+          customer_name: input.customer_name.trim(), plan: input.plan, ...productFlags(input.plan, input.douryoku),
+          urgent_sw: input.urgent_sw, sw_month: input.sw_month,
+          note: input.note.trim(), specs_status: input.specs_choice,
           customer_fields: input.customer ?? null,
         }),
       },
@@ -211,8 +209,8 @@ export async function sendKandenForm(
     if (input) {
       const body = [
         "関電の申込が届きました", `区分　${input.acquisition}`, `管理番号　${kanriNo ?? "未入力"}`,
-        `お客様名　${input.customer_name.trim()}`, `獲得内容　${acquisitionLabel(input)}`,
-        `至急SW　${urgentLabel(input)}`, `写メ　${slots.length} 枚${hasSpecs ? "" : "（諸元待ち）"}`,
+        `お客様名　${input.customer_name.trim()}`, `獲得内容　${acquisitionLabel({ ...input, ...productFlags(input.plan, input.douryoku) })}`,
+        `至急SW　${urgentLabel(input)}`, `写メ　${slots.length} 枚`, `諸元　${input.specs_choice}`,
         `送った人　${employee.name}`,
       ].join("\n").replaceAll("[", "［");
       try {

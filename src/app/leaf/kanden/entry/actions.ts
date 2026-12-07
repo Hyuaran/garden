@@ -255,13 +255,16 @@ export async function saveEntry(target: EntryTarget, version: string | null, dra
       if (draft[field] !== null && typeof draft[field] !== "boolean") return { error: saveError };
       next[field] = draft[field];
     }
-    next.sw_month = next.urgent_sw ? draft.sw_month : null;
-    if (next.urgent_sw && (!Number.isInteger(next.sw_month) || next.sw_month! < 1 || next.sw_month! > 12)) {
+    next.sw_month = draft.sw_month;
+    if ((next.urgent_sw || next.sw_month !== null) && (!Number.isInteger(next.sw_month) || next.sw_month! < 1 || next.sw_month! > 12)) {
       return { error: "至急SWの希望月を選んでください。" };
     }
     if (next.kanri_no && !normalizeKanriNo(next.kanri_no)) return { error: "管理番号を確認してください。" };
     for (const [field, label] of dateFields) {
       if (next[field] && !validDate(next[field])) return { error: `${label}を確認してください。` };
+    }
+    if (next.usage_code && next.usage_code !== original.usage_code && !/^[0-9]{2}$/.test(next.usage_code)) {
+      return { error: "用途区分コードは 2 桁で入力してください" };
     }
     if (next.apply_date && !validDate(next.apply_date)) return { error: "申込日を確認してください。" };
     if (next.prev_supply_22 && next.prev_supply_22 !== original.prev_supply_22 && supplyPoint(next.prev_supply_22).error) {

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { nextSupplyDay, supplyPoint } from "./supply-point";
+import { nextSupplyDay, supplyPoint, supplyPointSuffixWarning } from "./supply-point";
 
 it("日程と中央14桁を取り出す", () => {
   expect(supplyPoint("0601551553880322001020")).toEqual({ schedule: "01", middle: "55155388032200" });
@@ -20,4 +20,12 @@ it("基準日以降の2か月で、同じ日程の最初の日を選ぶ", () => 
   ];
   expect(nextSupplyDay(days, "01", "2026-12-31")).toBe("2027-02-28");
   expect(nextSupplyDay(days.slice(0, 1), "01", "2026-12-31")).toBeNull();
+});
+
+it("22桁の電灯・動力で末尾が異なるときだけ注意を返す", () => {
+  expect(supplyPointSuffixWarning("0".repeat(17) + "10000", "denki")).toBe("");
+  expect(supplyPointSuffixWarning("0".repeat(17) + "20000", "douryoku")).toBe("");
+  expect(supplyPointSuffixWarning("10000", "denki")).toBe("");
+  expect(supplyPointSuffixWarning("0".repeat(17) + "20000", "denki")).toBe("電灯の供給地点番号は末尾が 10000 です（今 20000）");
+  expect(supplyPointSuffixWarning("0".repeat(17) + "10000", "douryoku")).toBe("動力の供給地点番号は末尾が 20000 です（今 10000）");
 });

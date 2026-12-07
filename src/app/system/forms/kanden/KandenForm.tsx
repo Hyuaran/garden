@@ -4,11 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import SalesIcon from "./SalesIcon";
 import HelpButton from "@/app/system/_components/HelpButton/HelpButton";
 import { SystemViewButton } from "@/app/system/_components/ViewPermissionButton/SystemViewContext";
-import { buildSupplyPoint, digits, formatCustomerNumber, formatSupplyPoint, pdKey } from "@/lib/leaf-kanden/sales-form";
+import { buildSupplyPoint, digits, formatCustomerNumber, pdKey } from "@/lib/leaf-kanden/sales-form";
 import { CLARITY_MASK } from "@/app/_lib/clarity-mask";
 import {
   EMPTY_CUSTOMER, EMPTY_FORM, MAX_PHOTOS, MAX_PHOTO_BYTES,
-  PRODUCTS, submissionError, UUID, type CustomerFields, type FormInput, type ListCustomer, type PhotoKind, type PhotoSlot, type Submission,
+  PLANS, planDetails, productFlags, SPECS_CHOICES, submissionError, UUID, type CustomerFields, type FormInput, type ListCustomer, type PhotoKind, type PhotoSlot, type Submission,
 } from "@/lib/leaf-kanden/submissions";
 import {
   ActionButton, ActionRow, CheckboxField, FieldLabel, FormDialog, FormPage, FormRow, PhotoPreview, RadioGroup,
@@ -22,14 +22,10 @@ import KandenMypage from "./KandenMypage";
 import { findSalesCase, lookupKandenPd, unlockKandenForm } from "./sales-actions";
 import styles from "./sales-form.module.css";
 
-const photoKinds = [
-  { key: "receipt", label: "受領書" },
-  ...PRODUCTS,
-  { key: "specs", label: "諸元" },
-] as const;
+const attachmentNumbers: Record<PhotoKind, number> = { receipt: 1, denki: 2, gas: 2, douryoku: 3, specs: 4 };
 const acquisitionOptions = [
-  ["囲込", "関電利用中のプラン変更", "repeat"],
   ["奪還", "他電力→関電へ乗り換え", "target"],
+  ["囲込", "関電利用中のプラン変更", "repeat"],
 ] as const;
 const idleLimit = 5 * 60_000;
 type PdResult = { query: string; customer?: ListCustomer | null; error?: string };
@@ -122,6 +118,7 @@ function useAttachments(firstSpecsIndex = 1) {
     });
     setPhotos(current => [...current, ...batch]);
     void upload(id, batch, append);
+    return true;
   }
 
   function remove(photo: Attachment) {
@@ -144,9 +141,9 @@ function useAttachments(firstSpecsIndex = 1) {
   return { photos, busy, error, add, upload, remove, clear };
 }
 
-function PhotoPicker({ kind, label, uploader, getId, limit, append = false, disabled = false }: {
-  kind: PhotoKind; label: string; uploader: ReturnType<typeof useAttachments>; getId: () => string;
-  limit: number; append?: boolean; disabled?: boolean;
+function PhotoPicker({ kind, label, uploader, getId, limit, append = false, disabled = false, onAttach, number }: {
+  kind: PhotoKind; label: string; number?: number; uploader: ReturnType<typeof useAttachments>; getId: () => string;
+  limit: number; append?: boolean; disabled?: boolean; onAttach?: () => void;
 }) {
   const choose = useRef<HTMLInputElement>(null);
   const capture = useRef<HTMLInputElement>(null);
@@ -158,7 +155,7 @@ function PhotoPicker({ kind, label, uploader, getId, limit, append = false, disa
   const canAdd = !blocked && (!single || photos.length === 0);
   function add(files: File[]) {
     if (!canAdd || !files.length) return;
-    uploader.add(getId(), kind, single ? files.slice(0, 1) : files, limit, append);
+    if (uploader.add(getId(), kind, single ? files.slice(0, 1) : files, limit, append)) onAttach?.();
   }
   const input = { accept: "image/*,.heic,.heif", type: "file", hidden: true, disabled: !canAdd,
     onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -168,10 +165,11 @@ function PhotoPicker({ kind, label, uploader, getId, limit, append = false, disa
   const readyCount = photos.filter(photo => photo.status === "ready").length;
   return <div className={styles.attachment} data-attached={readyCount > 0}>
     <div className={styles.attachmentHead}>
-      <strong><span className={styles.attachmentNumber} aria-hidden="true">{photoKinds.findIndex(type => type.key === kind) + 1}</span>
+      <strong><span className={styles.attachmentNumber} aria-hidden="true">{number ?? attachmentNumbers[kind]}</span>
         {label}
-        {kind === "receipt" && <small>（1枚のみ・任意・OCR対象外）</small>}
-        {kind === "specs" && <small>（複数可・任意）</small>}
+        {kind === "receipt" && <small>（1枚のみ・任意）</small>}
+        {kind !== "specs" && kind !== "receipt" && <small>（1枚・必須）</small>}
+        {kind === "specs" && <small>（複数可）</small>}
       </strong>
       <span role="status">{readyCount || kind === "specs" ? `${readyCount} 枚` : "未添付"}</span>
     </div>
@@ -225,7 +223,7 @@ function AppendSpecs({ row, first, close, saved, locked, inline = false }: {
     setSending(true);
     setError("");
     try {
-      const result = await sendKandenForm(row.id, null, slotsFor(uploader.photos), false);
+      const result = await sendKandenForm(row.id, null, slotsFor(uploader.photos));
       if ("error" in result) setError(result.error);
       else {
         dismiss();
@@ -268,11 +266,9 @@ export default function KandenForm({ name, number, mobile, initialRecent, initia
   name: string; number: string; mobile: boolean; initialRecent: Submission[] | null; initialUrgentCount?: number | null;
 }) {
   const draft = useRef<string | null>(null);
-  const warningPicker = useRef<HTMLInputElement>(null);
   const getId = () => draft.current ??= crypto.randomUUID();
   const [input, setInput] = useState(EMPTY_FORM);
   const [checkedPd, setCheckedPd] = useState<PdResult | null>(null);
-  const [ocrRequested, setOcrRequested] = useState(false);
   const [tab, setTab] = useState<"form" | "mypage" | "cases">("form");
   const [outsideChoice, setOutsideChoice] = useState("");
   const [locked, setLocked] = useState(false);
@@ -287,7 +283,7 @@ export default function KandenForm({ name, number, mobile, initialRecent, initia
   const [recent, setRecent] = useState(initialRecent);
   const [updatedCases, setUpdatedCases] = useState<Submission[]>([]);
   const [newUrgent, setNewUrgent] = useState(0);
-  const [dialog, setDialog] = useState<"specs" | "confirm" | null>(null);
+  const [dialog, setDialog] = useState<"confirm" | null>(null);
   const [adding, setAdding] = useState<{ row: Submission; first: number; inline: boolean } | null>(null);
   const [opening, setOpening] = useState(false);
   const [sending, setSending] = useState(false);
@@ -299,10 +295,10 @@ export default function KandenForm({ name, number, mobile, initialRecent, initia
   const parsed = pdKey(input.kanri_no_raw);
   const query = parsed ? `PD${parsed.number.padStart(7, "0")}${parsed.branch ? `(${parsed.branch})` : ""}` : "";
   const pd = checkedPd?.query === query ? checkedPd : null;
-  const hasPhoto = (kind: PhotoKind) => uploader.photos.some(photo => photo.kind === kind);
-  const hasSpecs = hasPhoto("specs");
+  const plan = planDetails(input.plan);
+  const hasSpecs = uploader.photos.some(photo => photo.kind === "specs");
   const submission: FormInput = {
-    ...input, has_denki: hasPhoto("denki"), has_douryoku: hasPhoto("douryoku"), has_gas: hasPhoto("gas"),
+    ...input, ...productFlags(input.plan, input.douryoku), specs_choice: hasSpecs ? "あり" : input.specs_choice,
   };
 
   useEffect(() => {
@@ -402,13 +398,14 @@ export default function KandenForm({ name, number, mobile, initialRecent, initia
       : uploader.photos.some(photo => photo.status !== "ready") ? uploadError
       : submissionError(submission, uploader.photos);
     setError(error);
-    if (!error) setDialog(uploader.photos.some(photo => photo.kind === "specs") ? "confirm" : "specs");
+    if (error) window.scrollTo({ top: 0, behavior: "smooth" });
+    else setDialog("confirm");
   }
 
   async function submit() {
     setSending(true);
     try {
-      const result = await sendKandenForm(getId(), submission, slotsFor(uploader.photos), !hasSpecs);
+      const result = await sendKandenForm(getId(), submission, slotsFor(uploader.photos));
       if ("error" in result) setError(result.error);
       else {
         setRecent(result.recent);
@@ -416,7 +413,6 @@ export default function KandenForm({ name, number, mobile, initialRecent, initia
         setInput(EMPTY_FORM);
         setCheckedPd(null);
         setOutsideChoice("");
-        setOcrRequested(false);
         setSuccess("送信しました。事務に知らせました。");
         draft.current = null;
         uploader.clear();
@@ -536,45 +532,7 @@ export default function KandenForm({ name, number, mobile, initialRecent, initia
                   </div>
                 </div>
               </FormRow>
-              <FormRow label="② 申込書・証憑を撮影・添付（電灯・動力・ガスのいずれか必須）">
-                <div className={styles.attachments}>{photoKinds.map(type => <PhotoPicker key={type.key} kind={type.key}
-                  label={type.label} uploader={uploader} getId={getId} limit={MAX_PHOTOS} disabled={locked} />)}</div>
-                <div className={styles.ocr}>
-                  <FieldLabel label="書類の読み取り">
-                    <ActionRow><ActionButton onClick={() => setOcrRequested(true)}>
-                      <SalesIcon name="scan" /> 読み取り結果
-                    </ActionButton>
-                    <ActionButton onClick={() => setOcrRequested(true)}>再読み取り</ActionButton></ActionRow>
-                    <p role={ocrRequested ? "status" : undefined}>
-                      読み取りは準備中です。{ocrRequested && "下の入力欄から手入力で進めてください。"}
-                    </p>
-                  </FieldLabel>
-                  <div className={styles.urgent} data-urgent={input.urgent_sw}>
-                    <CheckboxField checked={input.urgent_sw}
-                      onChange={event => change({ urgent_sw: event.target.checked, sw_month: null })}>至急SWを手入力</CheckboxField>
-                    <FieldLabel label="希望月" required={input.urgent_sw}>
-                      <SelectField aria-label="希望月" disabled={!input.urgent_sw} required={input.urgent_sw} value={input.sw_month ?? ""}
-                        onChange={event => change({ sw_month: Number(event.target.value) || null })}>
-                        {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}月</option>)}
-                      </SelectField>
-                    </FieldLabel>
-                  </div>
-                  <FieldLabel label="供給地点番号（22桁）">
-                    <TextField {...CLARITY_MASK} aria-label="供給地点番号" inputMode="numeric" value={formatSupplyPoint(customer.supply)}
-                      onChange={event => {
-                        const supply = digits(event.target.value, 22);
-                        changeCustomer({ supply, ...(supply.length === 22 && { number: supply.slice(3, 17) }) });
-                      }} />
-                    <small>{customer.supply.length} / 22 桁</small>
-                  </FieldLabel>
-                  <FieldLabel label="関電お客様番号（14桁）" required={customer.outside}>
-                    <TextField {...CLARITY_MASK} aria-label="関電お客様番号" inputMode="numeric" value={formatCustomerNumber(customer.number)}
-                      onChange={event => changeCustomer({ number: digits(event.target.value, 14) })} />
-                    <small>{customer.number.length} / 14 桁</small>
-                  </FieldLabel>
-                </div>
-              </FormRow>
-              <FormRow label="③ PD番号を入力" required>
+              <FormRow label="② PD番号" required>
                 <TextField {...CLARITY_MASK} aria-label="PD番号" autoComplete="off" placeholder="PD1527680" maxLength={50}
                   value={input.kanri_no_raw} onChange={event => setPd(event.target.value)} />
                 <div className={styles.pdResult} data-state={pd?.customer ? "matched" : pd?.error || (!query && input.kanri_no_raw.trim()) ? "error" : pd ? "outside" : "pending"}>
@@ -619,9 +577,51 @@ export default function KandenForm({ name, number, mobile, initialRecent, initia
                       </FieldLabel>)}
                   </>}
                 </div>
-                <FieldLabel label="メモ">
-                  <TextArea {...CLARITY_MASK} aria-label="メモ" value={input.note} maxLength={2000} onChange={event => change({ note: event.target.value })} />
-                </FieldLabel>
+              </FormRow>
+              <FormRow label="③ 申込プラン" required>
+                <SelectField aria-label="申込プラン" required disabled={uploader.busy} value={input.plan}
+                  onChange={event => {
+                    const next = planDetails(event.target.value);
+                    if (next?.label !== plan?.label) {
+                      uploader.photos.filter(photo => photo.kind === plan?.kind).forEach(uploader.remove);
+                    }
+                    change({ plan: event.target.value });
+                  }}>
+                  {Object.keys(PLANS).map(value => <option key={value}>{value}</option>)}
+                </SelectField>
+              </FormRow>
+              <FormRow label="④ 動力" required>
+                <RadioGroup name="douryoku" label="動力" options={["あり", "なし"]} value={input.douryoku ? "あり" : "なし"}
+                  required disabled={uploader.busy} onChange={value => {
+                    if (value === "なし") uploader.photos.filter(photo => photo.kind === "douryoku").forEach(uploader.remove);
+                    change({ douryoku: value === "あり" });
+                  }} />
+              </FormRow>
+              <FormRow label={input.urgent_sw ? "⑤ SW希望月" : "⑤ SW希望月（任意）"} required={input.urgent_sw}>
+                <SelectField aria-label="SW希望月" required={input.urgent_sw} value={input.sw_month ?? ""}
+                  onChange={event => change({ sw_month: Number(event.target.value) || null })}>
+                  {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}月</option>)}
+                </SelectField>
+              </FormRow>
+              <FormRow label="⑥ 至急（任意）">
+                <CheckboxField checked={input.urgent_sw}
+                  onChange={event => change({ urgent_sw: event.target.checked })}>至急SW</CheckboxField>
+              </FormRow>
+              <FormRow label="⑦ 備考（任意）">
+                <TextArea {...CLARITY_MASK} aria-label="備考" value={input.note} maxLength={2000} onChange={event => change({ note: event.target.value })} />
+              </FormRow>
+              <FormRow label="⑧ 写メ">
+                <div className={styles.attachments}>
+                  <PhotoPicker kind="receipt" label="受領書" uploader={uploader} getId={getId} limit={MAX_PHOTOS} disabled={locked} />
+                  {plan ? <PhotoPicker key={plan.label} kind={plan.kind} label={plan.label} uploader={uploader} getId={getId}
+                    limit={MAX_PHOTOS} disabled={locked} /> : <p>申込プランを選ぶと、撮る書類が出ます</p>}
+                  {input.douryoku && <PhotoPicker kind="douryoku" label="動力" number={plan ? 3 : 2} uploader={uploader} getId={getId} limit={MAX_PHOTOS} disabled={locked} />}
+                  <PhotoPicker kind="specs" label="諸元" number={2 + (plan ? 1 : 0) + (input.douryoku ? 1 : 0)} uploader={uploader} getId={getId} limit={MAX_PHOTOS}
+                    disabled={locked} onAttach={() => change({ specs_choice: null })} />
+                  {!hasSpecs && <RadioGroup name="specs" label="諸元" options={["諸元待ち（あとで追加）", "諸元なし（この案件は諸元が要らない）"]}
+                    value={input.specs_choice === "諸元待ち" ? "諸元待ち（あとで追加）" : input.specs_choice === "諸元なし" ? "諸元なし（この案件は諸元が要らない）" : ""}
+                    onChange={value => change({ specs_choice: value.startsWith(SPECS_CHOICES[0]) ? "諸元待ち" : "諸元なし" })} />}
+                </div>
               </FormRow>
               <SubmitButton busy={sending} disabled={uploader.busy} onClick={review}>送信する</SubmitButton>
             </div>
@@ -642,21 +642,10 @@ export default function KandenForm({ name, number, mobile, initialRecent, initia
         onKeyDown={event => { if (event.key === "Enter") void unlock(); }} />
       <ResultMessage>{lockError}</ResultMessage>
     </FormDialog>}
-    {!locked && dialog === "specs" && <FormDialog className={styles.salesDialog} title="諸元が添付されていません" size="sm" onClose={() => setDialog(null)}
-      actions={<><ActionButton onClick={() => warningPicker.current?.click()}>添付する</ActionButton>
-        <ActionButton onClick={() => setDialog("confirm")}>諸元待ちで送信</ActionButton></>}>
-      <p>諸元は送信したあとでも追加できます。</p>
-      <input ref={warningPicker} type="file" accept="image/*,.heic,.heif" multiple hidden onChange={event => {
-        const files = Array.from(event.currentTarget.files ?? []);
-        if (!files.length) return;
-        setDialog(null);
-        uploader.add(getId(), "specs", files, MAX_PHOTOS, false);
-      }} />
-    </FormDialog>}
     {!locked && dialog === "confirm" && <FormDialog className={styles.salesDialog} title="送信内容の確認" size="sm" onClose={() => setDialog(null)} dismissible={!sending}
       actions={<><ActionButton disabled={sending} onClick={() => setDialog(null)}>戻る</ActionButton>
         <SubmitButton busy={sending} onClick={() => void submit()}>送信する</SubmitButton></>}>
-      <KandenSummary row={submission} count={uploader.photos.length} specs={hasSpecs ? "あり" : "諸元待ち"} />
+      <KandenSummary row={submission} count={uploader.photos.length} />
     </FormDialog>}
     {adding && !adding.inline && <AppendSpecs locked={locked} row={adding.row} first={adding.first}
       close={() => setAdding(null)} saved={savedSpecs} />}

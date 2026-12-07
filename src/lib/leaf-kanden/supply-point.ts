@@ -7,6 +7,14 @@ export function supplyPoint(value: string) {
   return { schedule: value.slice(2, 4), middle: value.slice(4, 18) };
 }
 
+export function supplyPointSuffixWarning(value: string, service: "denki" | "douryoku") {
+  if (!/^[0-9]{22}$/.test(value)) return "";
+  const expected = service === "denki" ? "10000" : "20000";
+  const actual = value.slice(-5);
+  const label = service === "denki" ? "電灯" : "動力";
+  return actual === expected ? "" : `${label}の供給地点番号は末尾が ${expected} です（今 ${actual}）`;
+}
+
 export type CalendarDay = { schedule: string; date: string };
 
 export function nextSupplyDay(days: CalendarDay[], schedule: string, from: string) {

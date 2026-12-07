@@ -98,10 +98,11 @@ it("入力した検索条件をサーバーに一度だけ送る", async () => {
   expect(number).toHaveValue("");
   expect(saveEntry).not.toHaveBeenCalled();
   fireEvent.change(within(search).getByLabelText("管理番号"), { target: { value: "==123" } });
+  fireEvent.change(within(search).getByLabelText("用途区分コード（2桁）"), { target: { value: "==07" } });
   fireEvent.click(within(search).getByRole("button", { name: "全案件を検索" }));
   expect(await screen.findByText("該当する案件はありません。")).toBeInTheDocument();
   expect(loadEntryList).toHaveBeenCalledExactlyOnceWith("search", {
-    ...entryQuery, requests: [{ customer_name: "山田*" }, { kanri_no: "==123" }],
+    ...entryQuery, requests: [{ customer_name: "山田*" }, { kanri_no: "==123", usage_code: "==07" }],
   }, false, false, undefined);
 });
 
@@ -240,4 +241,29 @@ it("検索欄は空で開き、案件の入力値を変えずに Esc で戻る",
   expect(screen.getByLabelText("諸元回収日")).toHaveValue("2026-11-20");
   expect(loadEntryList).not.toHaveBeenCalled();
   expect(saveEntry).not.toHaveBeenCalled();
+});
+
+it.each([false, true])("獲得種類・用途区分コード・同意事項を表示する (ガス %s)", hasGas => {
+  const loaded = detail("入力案件");
+  render(<EntryScreen today="2026-11-20" calendar={[]} list={initial} initialDetail={{
+    ...loaded, draft: { ...loaded.draft, acquisition: "奪還", has_gas: hasGas,
+      plan: "【奪還】なっトクでんき+なっトクプラン", power_apply: "【奪還】ビジネス動力申込" },
+  }} />);
+  const common = screen.getByRole("heading", { name: /関西電力の電気のお申込み情報/ }).closest("section")!;
+  expect(within(common).getAllByRole("radiogroup")[0]).toHaveAccessibleName("獲得種類");
+  expect(within(common).getByRole("radio", { name: "奪還" })).toBeChecked();
+  expect(screen.getAllByRole("radiogroup", { name: "獲得種類" })).toHaveLength(1);
+  const code = within(common).getByRole("textbox", { name: "用途区分コード（2桁）" });
+  expect(code).toHaveAttribute("inputmode", "numeric");
+  fireEvent.change(code, { target: { value: "０" } });
+  expect(code).toHaveValue("0");
+  expect(within(common).getByText("2 桁で入力してください")).toBeInTheDocument();
+  fireEvent.change(code, { target: { value: "０７" } });
+  expect(code).toHaveValue("07");
+  expect(within(common).queryByText("2 桁で入力してください")).not.toBeInTheDocument();
+  expect(screen.getByRole("combobox", { name: "申込プラン" })).toHaveValue("【奪還】なっトクでんき+なっトクプラン");
+  expect(screen.getByRole("combobox", { name: "動力申込" })).toHaveValue("【奪還】ビジネス動力申込");
+  const consents = screen.getByRole("heading", { name: /同意事項/ }).closest("section")!;
+  expect(within(consents).getAllByRole("checkbox")).toHaveLength(hasGas ? 4 : 2);
+  expect(within(consents).getByRole("checkbox", { name: /他社のサービス/ })).toBeInTheDocument();
 });
