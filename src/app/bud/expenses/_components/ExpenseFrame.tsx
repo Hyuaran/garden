@@ -13,6 +13,7 @@ import { BudGate } from "../../_components/BudGate";
 
 import SystemBreadcrumb from "@/app/system/_components/SystemBreadcrumb/SystemBreadcrumb";
 import expenseStyles from "../expenses.module.css";
+import { canManageExpenseSoftDelete } from "../_lib/expense-soft-delete";
 
 const BUD_ICON = "/themes/garden-shell/images/icons_bloom/orb_bud.png";
 export function formatBudRoleLabel(role: string | null): string {
@@ -41,9 +42,11 @@ export function BudFaithfulFrame({
   topSlot,
   children,
 }: BudFaithfulFrameProps) {
-  const { budRole } = useBudState();
-  const { state } = useSystemView();
-  sourceHtml = filterBudViewHtml(sourceHtml, state?.tabs ?? []);
+  const { budRole, gardenRole } = useBudState();
+  const { state, allowedTab } = useSystemView();
+  // 削除済みタブは閲覧権限の設定が無ければ全権管理者だけ（ExpenseReviewPanel の canViewDeleted と同じ）
+  const deletedAllowed = allowedTab("deleted", canManageExpenseSoftDelete(gardenRole));
+  sourceHtml = filterBudViewHtml(sourceHtml, [...(state?.tabs ?? []), ...(deletedAllowed ? [] : [{ key: "deleted", allowed: false }])]);
 
   const injected = useInjectedBudTabs(sourceHtml);
 

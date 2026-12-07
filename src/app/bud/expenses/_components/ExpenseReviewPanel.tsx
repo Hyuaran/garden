@@ -492,73 +492,24 @@ export function ExpenseReviewPanel({ embedded = false }: { embedded?: boolean })
     document.head.appendChild(style);
   }, [embedded]);
 
-  // 一覧タブは page.tsx の静的HTMLに含めてある（後から生えてくるちらつきを防ぐため）。
-  // 万一見つからない場合のみ、ここで生成してフォールバックする。データ読み込み(loaded)は待たない。
-  useEffect(() => {
-    if (!embedded || !canViewList) return;
-    const main = document.querySelector<HTMLElement>('main[data-bud-port="/bud/expenses"]');
-    const nav = main?.querySelector<HTMLElement>(".tab-nav");
-    const categoriesTab = nav?.querySelector<HTMLElement>('.tab-item[data-tab="categories"]');
-    if (!main || !nav) return;
-
-    let listButton = nav.querySelector<HTMLButtonElement>('.tab-item[data-tab="list"]');
-    if (!listButton) {
-      listButton = document.createElement("button");
-      listButton.type = "button";
-      listButton.className = "tab-item";
-      listButton.dataset.tab = "list";
-      listButton.innerHTML = '<span class="tab-item-jp">一覧</span>';
-      nav.insertBefore(listButton, categoriesTab ?? null);
-    }
-
-    let host = document.getElementById("tab-list");
-    if (!host) {
-      host = document.createElement("div");
-      host.id = "tab-list";
-      host.className = "tab-content";
-      const categoriesContent = document.getElementById("tab-categories");
-      if (categoriesContent?.parentElement) {
-        categoriesContent.parentElement.insertBefore(host, categoriesContent);
-      } else {
-        main.appendChild(host);
-      }
-    }
-    setListTabHost(host);
-  }, [embedded, canViewList]);
-
+  // 一覧・削除済みのタブのボタンと入れ物は page.tsx の HTML にある（2026-10-27 にタブが共通部品になり、
+  // .tab-nav へボタンを差し込む作りが動かなくなったため）。HTML は描き直されて入れ物が替わることがあるので、
+  // ExpenseReviewEmbed と同じく 300ms ごとに今の入れ物を探して描き先を合わせる。データ読み込み(loaded)は待たない。
   useEffect(() => {
     if (!embedded) return;
-    const main = document.querySelector<HTMLElement>('main[data-bud-port="/bud/expenses"]');
-    const nav = main?.querySelector<HTMLElement>(".tab-nav");
-    const categoriesTab = nav?.querySelector<HTMLElement>('.tab-item[data-tab="categories"]');
-    if (!main || !nav) return;
-
-    let button = nav.querySelector<HTMLButtonElement>('.tab-item[data-tab="deleted"]');
-    let host = document.getElementById("tab-deleted");
-    if (!canViewDeleted) {
-      button?.remove();
-      host?.remove();
-      setDeletedTabHost(null);
-      return;
-    }
-    if (!button) {
-      button = document.createElement("button");
-      button.type = "button";
-      button.className = "tab-item";
-      button.dataset.tab = "deleted";
-      button.innerHTML = '<span class="tab-item-jp">削除済み</span>';
-      nav.insertBefore(button, categoriesTab ?? null);
-    }
-    if (!host) {
-      host = document.createElement("div");
-      host.id = "tab-deleted";
-      host.className = "tab-content";
-      const categoriesContent = document.getElementById("tab-categories");
-      if (categoriesContent?.parentElement) categoriesContent.parentElement.insertBefore(host, categoriesContent);
-      else main.appendChild(host);
-    }
-    setDeletedTabHost(host);
-  }, [canViewDeleted, embedded]);
+    const tick = () => {
+      const listHost = canViewList ? document.getElementById("tab-list") : null;
+      const deletedHost = canViewDeleted ? document.getElementById("tab-deleted") : null;
+      setListTabHost((current) => (current === listHost ? current : listHost));
+      setDeletedTabHost((current) => (current === deletedHost ? current : deletedHost));
+    };
+    const first = window.setTimeout(tick, 0);
+    const interval = window.setInterval(tick, 300);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(interval);
+    };
+  }, [embedded, canViewList, canViewDeleted]);
 
   useEffect(() => {
     if (!embedded) return;
@@ -1543,6 +1494,7 @@ export function ExpenseReviewPanel({ embedded = false }: { embedded?: boolean })
         createPortal(
           <ExpenseListTab
             rows={statusRows}
+            loading={!loaded}
             cats={cats}
             corps={sortedCorps}
             employees={employees}
@@ -1568,6 +1520,7 @@ function CorpFilter({ value, corps, onChange }: { value: string; corps: Corp[]; 
 
 function ExpenseListTab({
   rows,
+  loading = false,
   cats,
   corps,
   employees,
@@ -1584,6 +1537,7 @@ function ExpenseListTab({
   onPendingClick: (row: Req) => void;
   onProcessedClick: (row: Req) => void;
   onDeleteRows: (rows: StatusRow[]) => void;
+  loading?: boolean;
 }) {
   const [listSearchField, setListSearchField] = useState<SearchField | "all">("all");
   const [listSearchValue, setListSearchValue] = useState("");
@@ -1706,6 +1660,7 @@ function ExpenseListTab({
         onPendingClick={onPendingClick}
         onProcessedClick={onProcessedClick}
         compact
+        emptyText={loading ? "読み込み中…" : undefined}
         canSelect={canManageSoftDelete}
         selectedIds={selectedIds}
         allVisibleSelected={allVisibleSelected}
@@ -1729,6 +1684,7 @@ function StatusList({
   allVisibleSelected = false,
   onToggleSelected,
   onToggleAllVisible,
+  emptyText = "表示できる申請はありません",
 }: {
   rows: StatusRow[];
   cats: Cat[];
@@ -1742,6 +1698,7 @@ function StatusList({
   allVisibleSelected?: boolean;
   onToggleSelected?: (id: string) => void;
   onToggleAllVisible?: () => void;
+  emptyText?: string;
 }) {
   return (
     <section style={compact ? { margin: 0 } : statusPanel} data-exp-status-react="true">
@@ -1752,7 +1709,7 @@ function StatusList({
       </div>
       )}
       {rows.length === 0 ? (
-        <div style={{ ...notice, margin: 0 }}>表示できる申請はありません</div>
+        <div style={{ ...notice, margin: 0 }}>{emptyText}</div>
       ) : (
         <div style={{ overflowX: "auto" }}>
           <StickyTable style={statusTable}>
