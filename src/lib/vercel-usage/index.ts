@@ -41,14 +41,32 @@ export async function fetchBillingCharges(from: Date, to: Date, token = process.
   return { rows: [...rows.values()] };
 }
 
+// 月末の見込み（2026-12-07 直し）。Vercel の明細は 1〜2 日遅れて届き、届いた最後の日も途中までの数字のことがある。
+// 前は「直近 3 日（届いていない日は 0）の平均 × 今日から月末までの日数」で、毎回少なめに出ていた（12/7 の知らせ 19.60 ドル→実際は約 23 ドルの見込み）。
+// 今は「届いた最後の日より前の、届いている日の直近 3 日の平均」を 1 日分とし、届いた最後の日から月末までをその平均で埋める。
+// 届いた最後の日が 4 日以上前（明細が止まっている等）のときは、それ以降を足さない（前と同じ＝spent のまま）。
+export function projectUsage(valid: UsageRow[], start: Date, end: Date, spent: number, staleBefore: string) {
+  const totals = new Map<string, number>();
+  for (const r of valid) totals.set(r.day, (totals.get(r.day) ?? 0) + r.cost_usd);
+  const days = [...totals.keys()].sort();
+  const lastDay = days.at(-1);
+  if (!lastDay || lastDay < staleBefore) return spent;
+  const settled = days.filter(d => d < lastDay).slice(-3);
+  const average = settled.length ? settled.reduce((sum, d) => sum + (totals.get(d) ?? 0), 0) / settled.length : totals.get(lastDay) ?? 0;
+  const startDay = start.toISOString().slice(0, 10);
+  const fillFrom = lastDay < startDay ? startDay : lastDay;
+  const kept = days.filter(d => d >= startDay && d < fillFrom).reduce((sum, d) => sum + (totals.get(d) ?? 0), 0);
+  const remaining = Math.max(0, (end.getTime() - new Date(fillFrom + "T00:00:00Z").getTime()) / DAY);
+  return kept + average * remaining;
+}
+
 export function judgeUsage(rows: UsageRow[], previous: Alert[], now = new Date(), included = INCLUDED_USAGE_USD) {
   const { today, start, end } = billingPeriod(now);
   const day = (offset: number) => new Date(today.getTime() - offset * DAY).toISOString().slice(0,10);
   const valid = rows.filter(r => !seat(r.service) && r.day < day(0));
   const current = valid.filter(r => r.day >= start.toISOString().slice(0,10));
   const spent = current.reduce((sum,r) => sum + r.cost_usd, 0);
-  const recent = valid.filter(r => r.day >= day(3)).reduce((sum,r) => sum + r.cost_usd, 0);
-  const projected = spent + recent / 3 * ((end.getTime() - today.getTime()) / DAY);
+  const projected = projectUsage(valid, start, end, spent, day(3));
   const conditions = [{ key: "projected_over", active: projected > included }, { key: "spent_over", active: spent > included }];
   const spikes: { service: string; cost: number; median: number }[] = [];
   for (const service of new Set(valid.map(r => r.service))) {

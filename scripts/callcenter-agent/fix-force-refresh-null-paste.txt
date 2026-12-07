@@ -1,0 +1,34 @@
+# Host only: run in an elevated Windows PowerShell 5.1 window (2026-12-07).
+# Fixes: Windows PowerShell 5.1 returns the text 'null' when there is no manual
+# refresh request, and the agent treated it as a request -> resent the last day
+# every ~24 seconds since 2026-11-13. Patches the installed Core.ps1 in place.
+# No downloads. Rollback: copy the printed backup back and restart the task.
+& {
+  $ErrorActionPreference = 'Stop'
+  $task = Get-ScheduledTask -TaskName 'GardenCallCenterAgent'
+  $args0 = [string]$task.Actions[0].Arguments
+  $m = [regex]::Match($args0, '(?i)-File\s+(?:"([^"]+)"|([^\s]+))')
+  if (-not $m.Success) { throw 'Agent path not found in the task.' }
+  $agent = if ($m.Groups[1].Success) { $m.Groups[1].Value } else { $m.Groups[2].Value }
+  $core = Join-Path (Split-Path -Parent $agent) 'CallCenterAgent.Core.ps1'
+  $text = [IO.File]::ReadAllText($core, [Text.Encoding]::UTF8)
+  if ($text.Contains('function Test-CallForceRefreshRequest')) { Write-Host 'Already fixed.'; return }
+  $old = '  if ($null -eq $request) { return $false }'
+  if (-not $text.Contains($old)) { throw 'Expected line not found. Nothing changed.' }
+  $fn = "function Test-CallForceRefreshRequest(`$Request) {`r`n  if (`$null -eq `$Request -or `$Request -is [string]) { return `$false }`r`n  `$id = [string]`$Request.id`r`n  return -not [string]::IsNullOrWhiteSpace(`$id)`r`n}`r`n`r`n"
+  $new = $text.Replace($old, '  if (-not (Test-CallForceRefreshRequest $request)) { return $false }')
+  $new = $new.Replace('function Invoke-CallForceRefreshCycle {', $fn + 'function Invoke-CallForceRefreshCycle {')
+  Stop-ScheduledTask -TaskName 'GardenCallCenterAgent'
+  for ($i = 0; $i -lt 60; $i++) {
+    $workers = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*CallCenterAgent.ps1*' })
+    if ($workers.Count -eq 0) { break }
+    Start-Sleep -Seconds 2
+  }
+  if ($workers.Count -gt 0) { $workers | ForEach-Object { Stop-Process -Id $_.ProcessId -Force } }
+  $backup = $core + '.bak-20261207'
+  if (-not (Test-Path -LiteralPath $backup)) { Copy-Item -LiteralPath $core -Destination $backup }
+  [IO.File]::WriteAllText($core, $new, (New-Object Text.UTF8Encoding($true)))
+  Start-ScheduledTask -TaskName 'GardenCallCenterAgent'
+  Write-Host ('Fixed: ' + $core)
+  Write-Host ('Backup: ' + $backup)
+}

@@ -5,10 +5,10 @@ Describe 'manual refresh RPC with mocked transport' {
     $savedUrl = $env:SUPABASE_URL; $savedKey = $env:SUPABASE_ANON_KEY; $savedSecret = $env:CALL_INGEST_SECRET
     $env:SUPABASE_URL = 'https://mock.invalid'; $env:SUPABASE_ANON_KEY = 'test-anon'; $env:CALL_INGEST_SECRET = 'test-secret'
     $config = [pscustomobject]@{ transport = 'supabase' }
-    $script:refreshed = 0; $script:bodies = @(); $script:hasRequest = $true
+    $script:refreshed = 0; $script:bodies = @(); $script:hasRequest = $true; $script:noRequestBody = $null
     Mock Invoke-RestMethod {
       $script:bodies += ([Text.Encoding]::UTF8.GetString($Body) | ConvertFrom-Json)
-      if ($Uri -like '*take_request') { if ($script:hasRequest) { return @{ id = 'request-1' } }; return $null }
+      if ($Uri -like '*take_request') { if ($script:hasRequest) { return @{ id = 'request-1' } }; return $script:noRequestBody }
       return $true
     }
   }
@@ -25,6 +25,15 @@ Describe 'manual refresh RPC with mocked transport' {
     $script:hasRequest = $false
     Invoke-CallForceRefreshCycle $config { throw 'must not refresh' } | Should Be $false
     Assert-MockCalled Invoke-RestMethod -Scope It -Times 1 -Exactly
+  }
+  It 'does nothing when Windows PowerShell returns the text null for no request' {
+    $script:hasRequest = $false; $script:noRequestBody = 'null'
+    Invoke-CallForceRefreshCycle $config { throw 'must not refresh' } | Should Be $false
+    Assert-MockCalled Invoke-RestMethod -Scope It -Times 1 -Exactly
+  }
+  It 'does nothing when the request has no id' {
+    $script:hasRequest = $false; $script:noRequestBody = [pscustomobject]@{ id = $null }
+    Invoke-CallForceRefreshCycle $config { throw 'must not refresh' } | Should Be $false
   }
   It 'disables only the optional feature when Supabase is missing' {
     $env:SUPABASE_URL = ''

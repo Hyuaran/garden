@@ -271,13 +271,21 @@ function Invoke-CallAgentRpc {
   } -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($json)) -TimeoutSec 30
 }
 
+function Test-CallForceRefreshRequest($Request) {
+  if ($null -eq $Request -or $Request -is [string]) { return $false }
+  $id = [string]$Request.id
+  return -not [string]::IsNullOrWhiteSpace($id)
+}
+
 function Invoke-CallForceRefreshCycle {
   param($Config, [scriptblock]$Refresh)
   if (-not (Test-CallForceRefreshEnabled $Config)) { return $false }
   $request = Invoke-CallAgentRpc 'system_callcenter_agent_take_request' @{
     p_secret = $env:CALL_INGEST_SECRET; p_agent_version = 'call-force-refresh-1'
   }
-  if ($null -eq $request) { return $false }
+  # Windows PowerShell 5.1 の Invoke-RestMethod は、依頼なし（JSON の null）を文字列 'null' で返す。
+  # それを依頼ありと取り違えて 24 秒ごとに全件送り直していた（2026-11-13〜12-07）。id がある時だけ依頼とみなす。
+  if (-not (Test-CallForceRefreshRequest $request)) { return $false }
   $ok = $false; $safeError = $null
   try { & $Refresh | Out-Null; $ok = $true }
   catch { $safeError = 'refresh_failed' }

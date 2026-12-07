@@ -7,9 +7,13 @@ it("uses UTC twentieth boundaries, including year rollover",()=>{
   expect(billingPeriod(new Date("2026-01-19Z")).start.toISOString()).toBe("2025-12-20T00:00:00.000Z");
   expect(billingPeriod(new Date("2026-10-20T09:05Z")).start.toISOString()).toBe("2026-10-20T00:00:00.000Z");
 });
-it("projects recent three calendar days including missing zero days",()=>{
+it("projects from the last arrived day using the settled days before it (late or partial days are not zero)",()=>{
   const r=judgeUsage([row("2026-10-27",3)],[],now);
-  expect(r.spent).toBe(3);expect(r.projected).toBe(26);
+  expect(r.spent).toBe(3);expect(r.projected).toBe(72);
+  // 12/7 の実例の形：届いた最後の日（途中までの 0.5）は平均で置き換え、届いていない日も平均で数える
+  const dec=[row("2026-12-01",0.7),row("2026-12-02",0.8),row("2026-12-03",0.9),row("2026-12-04",0.5)];
+  const d=judgeUsage(dec,[],new Date("2026-12-07T09:05Z"));
+  expect(d.projected).toBeCloseTo(0.7+0.8+0.9+0.8*16,6);
   expect(r.changes.some(c=>c.key==="projected_over")).toBe(true);
   expect(r.changes.some(c=>c.key==="spent_over")).toBe(false);
 });
@@ -94,7 +98,7 @@ it("weekly summary leads with the conclusion, percent, yen and last week's proje
   expect(text).toContain("1 ドル＝155 円");
 });
 it("over projection says the extra yen and that action is needed",()=>{
-  const r=judgeUsage([row("2026-10-27",3)],[],now);
+  const r=judgeUsage([row("2026-10-21",1),row("2026-10-26",1),row("2026-10-27",1)],[],now);
   const text=usageNotice(r,r.changes.find(c=>c.key==="projected_over")!,now);
   expect(text).toContain("今月は追加料金が出る見込みです（約930円）");
   expect(text).toContain("・超える分：6.00 ドル");
