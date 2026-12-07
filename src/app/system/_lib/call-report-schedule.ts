@@ -40,7 +40,8 @@ export function shouldDeliverAt(now: Date) {
   const todayType: CallReportTodayType = isJapaneseHoliday(parts.date)
     ? "holiday"
     : weekday === 0 || weekday === 6 ? "weekend" : "weekday";
-  const startHour = todayType === "weekday" ? 15 : 11;
+  // 平日も 11 時から（2026-12-07 東海林さん「平日の午前中も稼働があれば出して」）。コールが 0 件の回は配信の側で送らない
+  const startHour = 11;
   const inWindow = parts.hour >= startHour && parts.hour <= 21;
   return {
     deliver: inWindow,

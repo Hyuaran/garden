@@ -21,7 +21,7 @@ export const SYSTEM_DELIVERIES: SystemDeliveryDefinition[] = [
     slug: "call-report",
     name: "コール数配信",
     description: "その日のコール数と率（有効率・受注率・前確 OK 率）を集計表 PDF 付きで投稿します。",
-    schedule: "平日 15〜21 時／土日祝 11〜21 時の毎時 05 分（0 件の時間は送らない）",
+    schedule: "毎日 11〜21 時の毎時 05 分（0 件の時間は送らない）",
     recipient: "HR グループ【共有】",
     status: "active",
     statusLabel: "稼働中",

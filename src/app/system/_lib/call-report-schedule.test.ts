@@ -4,8 +4,10 @@ import { isJapaneseHoliday, shouldDeliverAt } from "./call-report-schedule";
 const jst = (value: string) => new Date(`${value}+09:00`);
 
 describe("shouldDeliverAt", () => {
-  it("uses the 15:00-21:59 window on weekdays", () => {
-    expect(shouldDeliverAt(jst("2026-08-12T14:05:00"))).toMatchObject({ deliver: false, reason: "out_of_window", todayType: "weekday" });
+  it("uses the 11:00-21:59 window on weekdays", () => {
+    expect(shouldDeliverAt(jst("2026-08-12T10:05:00"))).toMatchObject({ deliver: false, reason: "out_of_window", todayType: "weekday" });
+    expect(shouldDeliverAt(jst("2026-08-12T11:05:00"))).toMatchObject({ deliver: true, todayType: "weekday" });
+    expect(shouldDeliverAt(jst("2026-08-12T14:05:00"))).toMatchObject({ deliver: true, todayType: "weekday" });
     expect(shouldDeliverAt(jst("2026-08-12T15:05:00"))).toMatchObject({ deliver: true, todayType: "weekday" });
     expect(shouldDeliverAt(jst("2026-08-12T21:05:00"))).toMatchObject({ deliver: true, todayType: "weekday" });
   });

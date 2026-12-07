@@ -42,7 +42,7 @@ describe("GET /api/system/call-report/cron", () => {
   });
 
   it("skips outside the delivery window without querying", async () => {
-    vi.setSystemTime(new Date("2026-08-12T05:05:00Z")); // 14:05 JST
+    vi.setSystemTime(new Date("2026-08-12T01:05:00Z")); // 10:05 JST（平日も 11 時から）
     const rpc = vi.fn();
     mocks.getSupabaseAdmin.mockReturnValue({ rpc });
     expect(await (await GET(request())).json()).toMatchObject({ ok: true, reason: "out_of_window", sent: false, aggregateMs: 0 });
