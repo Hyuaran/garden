@@ -62,7 +62,7 @@ describe("本文v3の集計", () => {
     ], date);
     expect(orders.map(o => o.kind)).toEqual(["today", "tachiage", "tachiage"]);
     const result = reportPoints(orders, [row("コラボ", "hakuchi", "collab", 1.1), row("NURO", "lp", "nuro", 1.4)]);
-    expect(result.text).toBe("\n\n【テレマ全体】\n合計件数：3.6P\n白地：1.1P（コラボ1.1）\n立ち上げ：2.5P（白地-コラボ1.1／LP-NURO1.4）");
+    expect(result.text).toBe("\n\n【テレマ全体】\n合計件数：3.6P\n白地：1.1P\n　コラボ1.1P（コラボ 1件）\n立ち上げ：2.5P\n　白地-コラボ1.1P（コラボ 1件）\n　LP-NURO1.4P（NURO 1件）");
   });
   it("管理会社回収の受注は「管理会社回収」の行に出し、合計に含める", () => {
     const customer = (extra: Record<string, string>) => record({ 受注日: "2026-11-09", 実績日: date, 実績可否: "可", 商材名区分2: "コラボ", 事業名: "自社", ...extra });
@@ -73,15 +73,27 @@ describe("本文v3の集計", () => {
     ], date);
     expect(orders.map(o => o.kind)).toEqual(["kaishu", "tachiage", "kaishu"]);
     const result = reportPoints(orders, [row("コラボ", "hakuchi", "collab", 1.1), row("NURO", "lp", "nuro", 1.2)]);
-    expect(result.text).toBe("\n\n【テレマ全体】\n合計件数：3.4P\n立ち上げ：1.1P（白地-コラボ1.1）\n管理会社回収：2.3P（白地-コラボ1.1／LP-NURO1.2）");
+    expect(result.text).toBe("\n\n【テレマ全体】\n合計件数：3.4P\n立ち上げ：1.1P\n　白地-コラボ1.1P（コラボ 1件）\n管理会社回収：2.3P\n　白地-コラボ1.1P（コラボ 1件）\n　LP-NURO1.2P（NURO 1件）");
   });
   it("ポイント表の合計付与Pと配信の内訳を使い、ゼロを消し不明商材を警告する", () => {
     const orders = reportOrders([record({ 受注日: date, 実績日: date, 実績可否: "可", 商材名区分2: "コラボ", 事業名: "自社" }), record({ 受注日: date, 実績日: date, 実績可否: "可", 商材名区分2: "au光プラス", 事業名: "自社" })], date);
     const result = reportPoints(orders, [row("コラボ", "hakuchi", "collab", 1.2)]);
-    expect(result.text).toBe("\n\n【テレマ全体】\n合計件数：1.2P\n白地：1.2P（コラボ1.2）");
+    expect(result.text).toBe("\n\n【テレマ全体】\n合計件数：1.2P\n白地：1.2P\n　コラボ1.2P（コラボ 1件）");
     expect(reportPoints([], []).text).toBe("\n\n【テレマ全体】\n合計件数：0.0P");
     expect(result.text).not.toContain("AU0");
     expect(result.warnings).toEqual(["⚠ポイント表に無い商材：au光プラス 1件"]);
+  });
+  it("ポイント表の商品名でまとめ、件数の降順と同数なら商品名順で表示する", () => {
+    const orders = reportOrders(["BB光", "Ichi光", "AI光", "Ichi光の別名"].map(product => record({
+      受注日: date, 実績日: date, 実績可否: "可", 商材名区分2: product, 事業名: "自社",
+    })), date);
+    const result = reportPoints(orders, [
+      row("BB光", "hakuchi", "collab", 1.2),
+      { ...row("Ichi光", "hakuchi", "collab", 1.1), kintone_names: ["Ichi光の別名"] },
+      row("AI光", "hakuchi", "collab", 1.5),
+    ]);
+    expect(result.text).toBe("\n\n【テレマ全体】\n合計件数：4.9P\n白地：4.9P\n　コラボ4.9P（Ichi光 2件・AI光 1件・BB光 1件）");
+    expect(result.warnings).toEqual([]);
   });
   it("事業を指定順に並べ、開始受付を除きフレッツを出し、LP受注率を出さない", () => {
     const m = normalizeCallMetricsRpc({ metrics: [{ call_count: 172 }] }, { from: date, to: date, listName: null, employeeName: null });

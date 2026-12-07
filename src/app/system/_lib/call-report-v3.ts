@@ -90,24 +90,34 @@ export function reportPoints(orders: Order[], rows: PointRow[]) {
   const missing = new Map<string, number>();
   function aggregate(channel: Channel, kind: Order["kind"], prefix = "") {
     let subtotal = 0;
-    const groups = new Map<string, number>();
+    const groups = new Map<string, { points: number; products: Map<string, number> }>();
     for (const order of orders.filter(o => o.channel === channel && o.kind === kind)) {
       const { row, invalidConstruction: needsReview } = pointForWithReason(rows, order);
       if (needsReview) { invalidConstruction++; continue; }
       if (!row) { missing.set(order.productName, (missing.get(order.productName) ?? 0) + 1); continue; }
       subtotal = roundPoints(subtotal + row.total_points);
-      groups.set(row.report_group, roundPoints((groups.get(row.report_group) ?? 0) + row.total_points));
+      const group = groups.get(row.report_group) ?? { points: 0, products: new Map<string, number>() };
+      group.points = roundPoints(group.points + row.total_points);
+      group.products.set(row.product, (group.products.get(row.product) ?? 0) + 1);
+      groups.set(row.report_group, group);
     }
-    const details = Object.entries(REPORT_GROUPS).flatMap(([key, label]) => (groups.get(key) ?? 0) ? [`${prefix}${label}${groups.get(key)!.toFixed(1)}`] : []);
+    const details = Object.entries(REPORT_GROUPS).flatMap(([key, label]) => {
+      const group = groups.get(key);
+      if (!group?.points) return [];
+      const products = [...group.products]
+        .sort(([a, aCount], [b, bCount]) => bCount - aCount || a.localeCompare(b, "ja"))
+        .map(([product, count]) => `${product} ${count}件`)
+        .join("・");
+      return [`　${prefix}${label}${group.points.toFixed(1)}P（${products}）`];
+    });
     return { subtotal, details };
   }
   const channels = Object.keys(CHANNELS) as Channel[];
-  const formatLine = (label: string, subtotal: number, details: string[]) =>
-    `${label}：${subtotal.toFixed(1)}P${details.length ? `（${details.join("／")}）` : ""}`;
+  const formatLine = (label: string, subtotal: number) => `${label}：${subtotal.toFixed(1)}P`;
   const buckets = channels.flatMap(channel => {
     const { subtotal, details } = aggregate(channel, "today");
     total = roundPoints(total + subtotal);
-    return subtotal ? [formatLine(CHANNELS[channel], subtotal, details)] : [];
+    return subtotal ? [formatLine(CHANNELS[channel], subtotal), ...details] : [];
   });
   for (const [kind, label] of [["tachiage", "立ち上げ"], ["kaishu", "管理会社回収"]] as const) {
     let kindTotal = 0;
@@ -117,7 +127,7 @@ export function reportPoints(orders: Order[], rows: PointRow[]) {
       return details;
     });
     total = roundPoints(total + kindTotal);
-    if (kindTotal) buckets.push(formatLine(label, kindTotal, kindDetails));
+    if (kindTotal) buckets.push(formatLine(label, kindTotal), ...kindDetails);
   }
   return {
     text: `\n\n【テレマ全体】\n${[`合計件数：${total.toFixed(1)}P`, ...buckets].join("\n")}`,
