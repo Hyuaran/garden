@@ -14,15 +14,28 @@ const columns: DataColumn<NamedShiftChange>[] = [
   { id: "created", label: "変更日時", value: row => row.created_at, render: row => stamp(row.created_at), type: "date" },
 ];
 
+// 同じ人・同じ日の最後の変更が休みのときだけ、欠勤の入力が要る（あとで出勤に戻した日は出さない）
+export function absenceRows(rows: NamedShiftChange[]) {
+  const latest = new Map<string, NamedShiftChange>();
+  for (const row of rows) {
+    const key = row.employee_id + "|" + row.work_date;
+    const seen = latest.get(key);
+    if (!seen || row.created_at > seen.created_at) latest.set(key, row);
+  }
+  return [...latest.values()].filter(row => row.needs_absence)
+    .sort((x, y) => x.work_date.localeCompare(y.work_date) || x.name.localeCompare(y.name, "ja"));
+}
+
 export default function ShiftChangeHistory({ rows }: { rows: NamedShiftChange[] }) {
+  const absences = absenceRows(rows);
   return <>
     <section>
       <h3>KING OF TIME で欠勤の入力が必要な日</h3>
-      <ul>
-        {rows.filter(row => row.needs_absence).map(row => <li key={row.id}>
+      {absences.length ? <ul>
+        {absences.map(row => <li key={row.id}>
           {row.name}　{shiftChangeDate(row.work_date)}　{row.reason}　{stamp(row.created_at)}
         </li>)}
-      </ul>
+      </ul> : <p>欠勤の入力が必要な日はありません。</p>}
     </section>
     <section>
       <h3>変更の記録</h3>

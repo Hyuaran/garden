@@ -95,7 +95,8 @@ function ChangeDialog({ row, choices, endpoint, token, teamHoliday, defaultMode,
   const current = choices.findIndex(choice => choice.start === row.start_time?.slice(0, 5) &&
     choice.end === (row.end_time?.slice(0, 5) ?? "21:00"));
   const [kind, setKind] = useState(row.start_time && choices.length ? "出勤" : "休み");
-  const [index, setIndex] = useState(Math.max(0, current));
+  // 今のシフトに合う勤務が無いときは、別の時刻を勝手に選ばない（選んでください）
+  const [index, setIndex] = useState(current);
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -105,6 +106,10 @@ function ChangeDialog({ row, choices, endpoint, token, teamHoliday, defaultMode,
 
   async function submit() {
     if (sending.current || savedFailure) return;
+    if (kind === "出勤" && !choice) {
+      setError(defaultMode ? "勤務時間を選んでください。" : "開始時刻を選んでください。");
+      return;
+    }
     if (!reason.trim()) {
       setError("理由を入力してください。");
       return;
@@ -152,7 +157,7 @@ function ChangeDialog({ row, choices, endpoint, token, teamHoliday, defaultMode,
     <RadioGroup name="shift-change-kind" label="変更後" options={choices.length ? ["出勤", "休み"] : ["休み"]}
       value={kind} onChange={setKind} disabled={busy} />
     {kind === "出勤" && <div className={styles.times}>
-      <SelectField aria-label={defaultMode ? "勤務時間" : "開始時刻"} value={String(index)} disabled={busy}
+      <SelectField aria-label={defaultMode ? "勤務時間" : "開始時刻"} value={index < 0 ? "" : String(index)} disabled={busy}
         onChange={event => { if (event.target.value !== "") setIndex(Number(event.target.value)); }}>
         {choices.map(({ start, end, label }, i) =>
           <option value={i} key={i}>{defaultMode ? [label, start + "〜" + end].filter(Boolean).join(" ") : start}</option>)}
