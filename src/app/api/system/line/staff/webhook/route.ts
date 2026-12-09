@@ -184,8 +184,8 @@ async function handleMessage(event: LineWebhookEvent) {
   if (event.message?.type !== "text" || !event.message.text) return;
   if (['シフト', '準備中'].includes(event.message.text.trim())) {
     const shiftId = process.env.NEXT_PUBLIC_LIFF_SHIFT_ID;
-    await reply(event.replyToken, shiftId
-      ? 'シフトの提出・確認・変更はこちらから開けます。\nhttps://liff.line.me/' + shiftId
+    await reply(event.replyToken, shiftId && event.message.text.trim() === 'シフト'
+      ?'シフトの提出・確認・変更はこちらから開けます。\nhttps://liff.line.me/' + shiftId
       : '準備中です');
     return;
   }
