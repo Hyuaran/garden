@@ -47,6 +47,7 @@ export type RelayRequest =
           dailySchedules: ({
             workingDate: string;
             workPlaceDivisionCode: string;
+            note?: string;
           } & (
             | {
                 clockInSchedule: string;

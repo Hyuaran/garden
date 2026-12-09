@@ -1,0 +1,34 @@
+"use client";
+import DataTable, { type DataColumn } from "@/app/system/_components/DataTable/DataTable";
+import { changeResult, shiftChangeDate, shiftChangeTime, type NamedShiftChange } from "@/lib/shift/change";
+import { stamp } from "@/lib/shift/rules";
+
+const columns: DataColumn<NamedShiftChange>[] = [
+  { id: "name", label: "氏名", value: row => row.name, type: "text" },
+  { id: "date", label: "日付", value: row => row.work_date, render: row => shiftChangeDate(row.work_date), type: "date" },
+  { id: "change", label: "変更前 → 変更後", type: "text", value: row =>
+    shiftChangeTime(row.before_kind, row.before_start, row.before_end) + " → " +
+    shiftChangeTime(row.after_kind, row.after_start, row.after_end) },
+  { id: "reason", label: "理由", value: row => row.reason, type: "text", wrap: true },
+  { id: "status", label: "状態", value: row => changeResult(row.status, row.kot_error), type: "text", wrap: true },
+  { id: "created", label: "変更日時", value: row => row.created_at, render: row => stamp(row.created_at), type: "date" },
+];
+
+export default function ShiftChangeHistory({ rows }: { rows: NamedShiftChange[] }) {
+  return <>
+    <section>
+      <h3>KING OF TIME で欠勤の入力が必要な日</h3>
+      <ul>
+        {rows.filter(row => row.needs_absence).map(row => <li key={row.id}>
+          {row.name}　{shiftChangeDate(row.work_date)}　{row.reason}　{stamp(row.created_at)}
+        </li>)}
+      </ul>
+    </section>
+    <section>
+      <h3>変更の記録</h3>
+      <DataTable rows={rows} columns={columns} rowKey={row => row.id}
+        defaultSort={{ id: "created", direction: "desc" }} searchable={false}
+        emptyText="変更の記録はありません。" />
+    </section>
+  </>;
+}

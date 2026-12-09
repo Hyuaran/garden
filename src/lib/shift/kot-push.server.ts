@@ -9,6 +9,7 @@ import {
 } from "@/lib/relay/queue.server";
 import type { RelayRequest } from "@/lib/relay/types";
 import { hasLunchBreak, monthDays } from "./rules";
+import { kotResumeTime, type ShiftChange } from "./change";
 
 export type KotShiftRow = {
   employee_id: string;
@@ -29,15 +30,7 @@ export function kotToday(now = new Date()) {
 }
 
 export function assertKotTime(now = new Date()) {
-  const time = now
-    .toLocaleTimeString("en-GB", { timeZone: "Asia/Tokyo", hour12: false })
-    .slice(0, 5);
-  const resume =
-    time >= "08:30" && time < "10:00"
-      ? "10:00"
-      : time >= "17:30" && time < "18:30"
-        ? "18:30"
-        : null;
+  const resume = kotResumeTime(now);
   if (resume)
     throw new Error(
       `この時間は KING OF TIME が予定を受け付けていません。${resume} 以降にもう一度押してください。`,
@@ -66,10 +59,10 @@ async function ready() {
     throw new Error("会社のパソコンの中継が止まっています。");
 }
 
-async function relay(request: RelayRequest, actor: string) {
+async function relay(request: RelayRequest, actor: string, timeoutMs?: number) {
   assertKotTime();
   const job = await enqueueRelayJob("kot", request, actor);
-  return waitRelayJob(job.id);
+  return timeoutMs ? waitRelayJob(job.id, { timeoutMs }) : waitRelayJob(job.id);
 }
 
 function check(result: { error: unknown }) {
@@ -286,6 +279,49 @@ export async function pushKotPerson(
   return { sent, failed };
 }
 
+export async function pushKotShiftChange(row: ShiftChange, employeeCode: string | null) {
+  assertKotTime();
+  const heartbeat = await getRelayHeartbeat();
+  const version = heartbeat?.agent_version;
+  const [major, minor] = version?.split(".").map(Number) ?? [];
+  if (!currentAgent(version) || (major === 1 && minor < 5))
+    throw new Error("会社のパソコンの中継の係が古いため送れません。");
+  if (!isRelayAlive(heartbeat))
+    throw new Error("会社のパソコンの中継が止まっています。");
+  if (!employeeCode) throw new Error("KING OF TIME の従業員コードが登録されていません。");
+  const employee = await fetchKotEmployeeByCode(employeeCode, 15_000);
+  if (!employee.key || (row.after_kind === "work" && !employee.divisionCode))
+    throw new Error("KING OF TIME の所属または従業員を確認できませんでした。");
+  if (row.after_kind === "rest") {
+    await relay({
+      method: "DELETE",
+      path: `/daily-schedules/${employee.key}/${row.work_date}`,
+    }, row.employee_id, 15_000);
+    return;
+  }
+  const response = await relay({
+    method: "PUT",
+    path: "/daily-schedules",
+    body: {
+      employeeScheduleRequests: [{
+        employeeKey: employee.key,
+        dailySchedules: [{
+          ...scheduleBody({
+            work_date: row.work_date,
+            start_time: row.after_start,
+            end_time: row.after_end,
+          }, employee.divisionCode!),
+          note: row.reason,
+        }],
+      }],
+    },
+  }, row.employee_id, 15_000) as PutResult;
+  const error = response?.errorRequest?.find(item => item.employeeKey === employee.key)?.errors?.[0];
+  if (error) throw new Error(error.message);
+  if (!response?.successRequest?.some(item => item.employeeKey === employee.key))
+    throw new Error("KING OF TIME の送信結果を確認できませんでした。");
+}
+
 // KOT のエラーの日付は "Thu Dec 24 00:00:00 JST 2026" の形で返る。
 function kotErrorDate(value: string | undefined) {
   const match = /^\w{3} (\w{3}) (\d{2}) .* (\d{4})$/.exec(value ?? "");
@@ -294,7 +330,7 @@ function kotErrorDate(value: string | undefined) {
   return `${match[3]}-${String(month).padStart(2, "0")}-${match[2]}`;
 }
 
-function scheduleBody(row: KotShiftRow, divisionCode: string) {
+function scheduleBody(row: Pick<KotShiftRow, "work_date" | "start_time" | "end_time">, divisionCode: string) {
   const start = row.start_time!.slice(0, 5);
   return {
     workingDate: row.work_date,
@@ -314,7 +350,7 @@ function scheduleBody(row: KotShiftRow, divisionCode: string) {
   };
 }
 
-function publicError(error: unknown) {
+export function publicError(error: unknown) {
   const message = error instanceof Error ? error.message : "";
   if (/打刻/.test(message)) return "打刻があるため変更できません";
   if (

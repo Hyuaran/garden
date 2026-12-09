@@ -14,8 +14,9 @@ export async function shiftRoute(
   liff = false,
 ) {
   try {
-    const myView = request.method === "GET" &&
-      new URL(request.url).searchParams.get("view") === "confirmed"
+    const change = action === "my" && request.method === "POST";
+    const myView = change || (request.method === "GET" &&
+      new URL(request.url).searchParams.get("view") === "confirmed")
       ? "confirmed" : "mine";
     const employee = liff
       ? await verifyLiffEmployee(
@@ -60,13 +61,19 @@ export async function shiftRoute(
       )
         throw new ShiftError("閲覧権限がありません。", 403);
     }
-    const body = request.method === "GET" ? {} : await request.json();
+    const body = request.method === "GET" ? {} : await request.json().catch(() => null);
     if (
       !body ||
       typeof body !== "object" ||
       (request.method === "PUT" && !Array.isArray(body.rows))
     )
       throw new ShiftError("シフトを入力してください。");
+    if (change) {
+      const { submitShiftChange } = await import("./change.server");
+      return Response.json(await submitShiftChange(employee.employee_id, body), {
+        headers: { "Cache-Control": "no-store" },
+      });
+    }
     const month =
       new URL(request.url).searchParams.get("month") || body.month || "";
     if (action === "kot") {

@@ -4,6 +4,7 @@
   "regions": ["hnd1"],
 
   "crons": [
+    { "path": "/api/cron/shift-change-pending", "schedule": "31 1,9 * * *" },
     { "path": "/api/bloom/cron/daily", "schedule": "0 9 * * *" },
     { "path": "/api/bloom/cron/weekly", "schedule": "0 9 * * 5" },
     { "path": "/api/bloom/cron/monthly", "schedule": "0 9 14 * *" },

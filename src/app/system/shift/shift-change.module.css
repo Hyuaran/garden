@@ -1,0 +1,34 @@
+.day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0.25rem 0;
+  font-size: 0.8rem;
+}
+
+.dialog :global(.garden-modal-body) {
+  display: grid;
+  gap: 0.65rem;
+  scrollbar-width: none;
+}
+
+.times {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.dialog p {
+  margin: 0;
+}
+
+.warning {
+  background: #fff4c2;
+  color: #614500;
+  border-radius: 0.35rem;
+  padding: 0.5rem;
+}
+

@@ -288,9 +288,11 @@ export async function teamShift(
       }
     }
   }
-  if (action === "read")
+  if (action === "read") {
+    const { readShiftChanges } = await import("./change.server");
     return {
       ...data,
+      changes: await readShiftChanges(data.days),
       people: people.map(({ employee_id, name, current_team, shift_mode }) => ({
         employee_id,
         name,
@@ -304,6 +306,7 @@ export async function teamShift(
         ),
       ),
     };
+  }
   if (action === "person") {
     if (!people.some((p) => p.employee_id === body.employee_id))
       throw new ShiftError("対象者を確認してください。");

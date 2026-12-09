@@ -226,14 +226,14 @@ export class KotApiClientError extends Error {
 // 内部ヘルパ
 // ------------------------------------------------------------
 
-async function kotFetchViaRelay<T>(path: string): Promise<T> {
+async function kotFetchViaRelay<T>(path: string, timeoutMs = 25_000): Promise<T> {
   try {
     const { enqueueRelayJob, getRelayHeartbeat, isRelayAlive, waitRelayJob } = await import("@/lib/relay/queue.server");
     if (!isRelayAlive(await getRelayHeartbeat())) {
       throw new KotApiClientError({ code: "NETWORK_ERROR", httpStatus: 0, message: "中継が止まっています" });
     }
     const job = await enqueueRelayJob("kot", { method: "GET", path }, "kot-api");
-    return await waitRelayJob(job.id, { timeoutMs: 25_000 }) as T;
+    return await waitRelayJob(job.id, { timeoutMs }) as T;
   } catch (error) {
     if (error instanceof KotApiClientError) throw error;
     const message = safeErrorMessage(error);
@@ -327,10 +327,10 @@ export async function createKotEmployee(body: import("@/lib/relay/types").KotEmp
   return waitRelayJob(job.id, { timeoutMs: 25_000 });
 }
 
-export async function fetchKotEmployeeByCode(code: string) {
+export async function fetchKotEmployeeByCode(code: string, timeoutMs?: number) {
   if (!/^[a-zA-Z0-9]+$/.test(code)) throw new Error("KING OF TIME の従業員コードを確認してください");
   assertKotAvailable();
-  return kotFetchViaRelay<KotEmployee>(`/employees/${code}?includeResigner=true`);
+  return kotFetchViaRelay<KotEmployee>(`/employees/${code}?includeResigner=true`, timeoutMs);
 }
 export function isKotUpdateDate(value: unknown): value is string {
   return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;

@@ -19,6 +19,7 @@ import {
 } from "@/lib/shift/rules";
 import ShiftDays from "./ShiftDays";
 import DefaultShiftDays from "./DefaultShiftDays";
+import ConfirmedShiftDays, { type ConfirmedDay } from "./ConfirmedShiftDays";
 
 export type MyData = {
   eligible: boolean;
@@ -29,7 +30,7 @@ export type MyData = {
   defaults?: ShiftDay[];
   options?: DefaultOption[];
   wish?: ShiftDay[];
-  confirmed?: ShiftDay[];
+  confirmed?: ConfirmedDay[];
   submissions?: { submitted_at: string; note?: string | null }[];
   holidays?: string[];
   editable?: boolean;
@@ -61,7 +62,7 @@ function MyShiftPanel({
   const shown = useRef(Boolean(initial));
   const [month, setMonth] = useState(""),
     [data, setData] = useState<MyData | null>(initial || null),
-    [rows, setRows] = useState<ShiftDay[]>([]),
+    [rows, setRows] = useState<ConfirmedDay[]>([]),
     [note, setNote] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
@@ -94,14 +95,14 @@ function MyShiftPanel({
             setRows([]);
             return;
           }
-          const source: ShiftDay[] = (view === "confirmed" ? d.confirmed : d.wish) || [];
+          const source: ConfirmedDay[] = (view === "confirmed" ? d.confirmed : d.wish) || [];
           setRows(monthDays(month).map(work_date => {
             const row = source.find(day => day.work_date === work_date);
             return {
               ...row,
               work_date,
               start_time: row?.start_time?.slice(0, 5) || null,
-              end_time: d.mode === "default"
+              end_time: view === "confirmed" || d.mode === "default"
                 ? row?.end_time?.slice(0, 5) ?? null : undefined,
             };
           }));
@@ -195,7 +196,13 @@ function MyShiftPanel({
       ) : data.message && !fixed ? <p>{data.message}</p> : (
         <>
           {!fixed && !data.editable && <p>{closedMessage}</p>}
-          {data.mode === "default" ? (
+          {fixed ? (
+            <ConfirmedShiftDays key={month} rows={rows} confirmed={Boolean(data.confirmation)}
+              mode={data.mode} defaults={data.defaults} options={data.options} holidays={holidays ?? []}
+              endpoint={endpoint} token={token}
+              onChange={row => setRows(previous => previous.map(day => day.work_date === row.work_date ? row : day))}
+            />
+          ) : data.mode === "default" ? (
             <DefaultShiftDays
               options={data.options}
               rows={rows}

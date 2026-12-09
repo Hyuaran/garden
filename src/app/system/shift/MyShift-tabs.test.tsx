@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import MyShift from "./MyShift";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -18,8 +18,9 @@ function response(mode = "telema") {
 it.each(["telema", "default"])("%sの確定行だけの月は変更できず、備考・提出・月ラジオがない", async mode => {
   vi.stubGlobal("fetch", vi.fn(async () => Response.json(response(mode))));
   render(<MyShift view="confirmed" />);
-  await waitFor(() => expect(screen.getAllByRole("combobox").length).toBeGreaterThan(0));
-  expect(screen.getAllByRole("combobox").every(element => (element as HTMLSelectElement).disabled)).toBe(true);
+  fireEvent.click(await screen.findByRole("button", { name: /11\/2（.）のシフトを変更する/ }));
+  expect(screen.getByText("この日は変更できません。")).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /提出する$/ })).not.toBeInTheDocument();
   expect(screen.queryByRole("radio")).not.toBeInTheDocument();
@@ -45,7 +46,7 @@ it("スマホは提出で始まり、確定に切り替えると備考と提出�
   fireEvent.click(screen.getByRole("radio", { name: "確定" }));
   expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-  await waitFor(() => expect(screen.getAllByRole("combobox").length).toBeGreaterThan(0));
+  await screen.findByRole("button", { name: /11\/2（.）のシフトを変更する/ });
   expect(screen.queryByRole("button", { name: /提出する$/ })).not.toBeInTheDocument();
   expect(fetcher.mock.calls.some(call => String((call as unknown[])[0]).includes("view=confirmed"))).toBe(true);
 });

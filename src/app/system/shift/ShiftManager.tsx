@@ -25,9 +25,12 @@ import MyShift, { shiftMonths } from "./MyShift";
 import ShiftDays, { shiftDate } from "./ShiftDays";
 import DefaultShiftDays from "./DefaultShiftDays";
 import "./shift.css";
+import ShiftChangeHistory from "./ShiftChangeHistory";
+import { shiftChangeDate, type NamedShiftChange } from "@/lib/shift/change";
 import KotSendPanel, { type KotDisplayRow } from "./KotSendPanel";
 type TeamData = {
   people: ShiftEmployee[];
+  changes?: NamedShiftChange[];
   days: string[];
   wish: (ShiftDay & { employee_id: string; updated_at?: string })[];
   confirmed: (ShiftDay & KotDisplayRow & { updated_at?: string })[];
@@ -122,6 +125,7 @@ export function TeamShift({
     [busy, setBusy] = useState(false),
     [person, setPerson] = useState<ShiftEmployee | null>(null),
     [draft, setDraft] = useState<ShiftDay[]>([]),
+    [selectedChange, setSelectedChange] = useState<NamedShiftChange>(),
     [confirm, setConfirm] = useState<"confirm" | "remind" | null>(null),
     [overlay, setOverlay] = useState<LineSendState | null>(null),
     [result, setResult] = useState("");
@@ -208,6 +212,11 @@ export function TeamShift({
       (p) => !data.submissions.some((s) => s.employee_id === p.employee_id),
     ) || [];
   const source = data?.confirmation ? data.confirmed : data?.wish || [];
+  const latestChanges = new Map<string, NamedShiftChange>();
+  for (const change of data?.changes ?? []) {
+    const key = change.employee_id + "/" + change.work_date;
+    if (!latestChanges.has(key)) latestChanges.set(key, change);
+  }
   const dayWidth = data?.people.some(person => person.shift_mode === "default") ? 112 : 56;
   const updatedAt = [...(data?.wish || []), ...(data?.confirmed || [])]
     .map((row) => row.updated_at)
@@ -217,9 +226,10 @@ export function TeamShift({
   const groups = [
     ...new Set(data?.people.map((p) => p.current_team || "所属なし") || []),
   ];
-  const openPerson = (employee: ShiftEmployee) => {
+  const openPerson = (employee: ShiftEmployee, change?: NamedShiftChange) => {
     if (busy || !data) return;
     setPerson(employee);
+    setSelectedChange(change);
     setDraft(
       data.days.map((work_date) => ({
         ...source.find(row => row.employee_id === employee.employee_id && row.work_date === work_date),
@@ -277,10 +287,11 @@ export function TeamShift({
         </div>
       ) : (
         <>
-          <p>
+          {/* 確定した月（KING OF TIME から取った月を含む）は提出の数と知らせを出さない */}
+          {!data.confirmation && <p>
             提出 {data.people.length - missing.length}/{data.people.length}
             人　未提出 {missing.length}人
-          </p>
+          </p>}
           {data.confirmation && (
             <KotSendPanel
               key={month}
@@ -307,6 +318,8 @@ export function TeamShift({
               </li>)}
             </ul>
           </section>}
+          {data.confirmation && <ShiftChangeHistory rows={data.changes ?? []} />}
+          {!data.confirmation && <>
           <p className={formStyles.shiftMissing}>
             {missing.map((p) => p.name).join("・") || "未提出の人はいません"}
           </p>
@@ -316,6 +329,7 @@ export function TeamShift({
           >
             未提出の人に公式LINEで知らせる
           </ActionButton>
+          </>}
           <h3>備考がある人</h3>
           <ul>
             {data.submissions
@@ -394,16 +408,15 @@ export function TeamShift({
                         {data.days.map((date) => {
                           const closed = employee.shift_mode !== "default" && data.holidays.includes(date);
                           const day = source.find(row => row.employee_id === employee.employee_id && row.work_date === date);
-                          const start = closed
-                            ? null
-                            : source.find(
-                                (row) =>
-                                  row.employee_id === employee.employee_id &&
-                                  row.work_date === date,
-                              )?.start_time;
+                          const change = latestChanges.get(employee.employee_id + "/" + date);
+                          const start = closed && !change ? null : day?.start_time;
                           return (
                             <td
                               key={date}
+                              onClick={change ? event => {
+                                event.stopPropagation();
+                                openPerson(employee, change);
+                              } : undefined}
                               className={
                                 closed
                                   ? "garden-shift-closed"
@@ -419,6 +432,9 @@ export function TeamShift({
                                   ? employee.shift_mode === "default" ? `${start.slice(0, 5)}〜${day?.end_time?.slice(0, 5)}` : start.slice(0, 5)
                                   : "休"}
                               </span>
+                              {change && <button type="button" className="garden-shift-change-mark" disabled={busy}
+                                aria-label={employee.name + "さんの" + shiftChangeDate(date) + "の変更理由"}
+                                onClick={event => { event.stopPropagation(); openPerson(employee, change); }}>●</button>}
                               {data.confirmation &&
                                 data.confirmed.find(
                                   (row) =>
@@ -460,20 +476,11 @@ export function TeamShift({
                           : undefined
                       }
                     >
-                      {data.holidays.includes(date)
-                        ? 0
-                        : source
-                            .filter(
-                              (row) =>
-                                row.work_date === date &&
-                                data.people.some(
-                                  (p) => p.employee_id === row.employee_id && p.shift_mode !== "default",
-                                ),
-                            )
-                            .reduce(
-                              (total, row) => total + hours(row.start_time),
-                              0,
-                            )}
+                      {source
+                        .filter((row) => row.work_date === date &&
+                          (!data.holidays.includes(date) || latestChanges.has(row.employee_id + "/" + date)) &&
+                          data.people.some(p => p.employee_id === row.employee_id && p.shift_mode !== "default"))
+                        .reduce((total, row) => total + hours(row.start_time), 0)}
                     </td>
                   ))}
                 </tr>
@@ -540,6 +547,7 @@ export function TeamShift({
             </SubmitButton>
           }
         >
+          {selectedChange && <p>{shiftChangeDate(selectedChange.work_date)}の変更理由：{selectedChange.reason}</p>}
           <p>
             備考：
             {data.submissions.find(

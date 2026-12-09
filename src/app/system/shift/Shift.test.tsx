@@ -96,7 +96,7 @@ it("本人が月の日数分を提出し提出済みになる", async () => {
   );
   expect(screen.getByText(/状態：提出済み/)).toBeInTheDocument();
 });
-it("次の月が確定したら本人は確定シフトを読むだけで見る", async () => {
+it("次の確定月のシフトを本人が変更できる", async () => {
   const month = shiftMonths().next;
   vi.stubGlobal(
     "fetch",
@@ -107,7 +107,7 @@ it("次の月が確定したら本人は確定シフトを読むだけで見る"
         confirmed_months: [{ month }],
         editable: true,
         wish: [{ work_date: month + "-02", start_time: "14:00:00" }],
-        confirmed: [{ work_date: month + "-02", start_time: "16:00:00" }],
+        confirmed: [{ work_date: month + "-02", start_time: "16:00:00", updated_at: "2026-11-20T10:00:00Z" }],
         holidays: [],
         submissions: [{ submitted_at: "2026-11-03T10:00:00Z" }],
         confirmation: {
@@ -119,11 +119,10 @@ it("次の月が確定したら本人は確定シフトを読むだけで見る"
   );
   render(<MyShift view="confirmed" />);
   await screen.findByText(/^確定：/);
-  const select = screen.getByRole<HTMLSelectElement>("combobox", {
-    name: /\/2\(.\)のシフト/,
-  });
-  expect(select.value).toBe("16:00");
-  expect(select).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: /\/2（.）のシフトを変更する/ }));
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  expect(screen.getByText("今のシフト：16:00〜21:00")).toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: /理由/ })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /提出する$/ })).toBeNull();
 });
 it("責任者が行を押して月の小窓を開き、確定前に確認する", async () => {
