@@ -297,6 +297,25 @@ export async function pushKotShiftChange(row: ShiftChange, employeeCode: string 
       method: "DELETE",
       path: `/daily-schedules/${employee.key}/${row.work_date}`,
     }, row.employee_id, 15_000);
+    // 欠勤の入力が要る日は、あとで KOT の画面で欠勤を入れるときの手がかりに備考だけ残す（例「【欠勤】体調不良のため」）。
+    if (row.needs_absence && employee.divisionCode) {
+      const result = await relay({
+        method: "PUT",
+        path: "/daily-schedules",
+        body: {
+          employeeScheduleRequests: [{
+            employeeKey: employee.key,
+            dailySchedules: [{
+              workingDate: row.work_date,
+              workPlaceDivisionCode: employee.divisionCode,
+              note: kotNote("【欠勤】" + row.reason),
+            }],
+          }],
+        },
+      }, row.employee_id, 15_000) as PutResult;
+      const noteError = result?.errorRequest?.find(item => item.employeeKey === employee.key)?.errors?.[0];
+      if (noteError) throw new Error(noteError.message);
+    }
     return;
   }
   const response = await relay({
@@ -311,7 +330,7 @@ export async function pushKotShiftChange(row: ShiftChange, employeeCode: string 
             start_time: row.after_start,
             end_time: row.after_end,
           }, employee.divisionCode!),
-          note: row.reason,
+          note: kotNote(row.reason),
         }],
       }],
     },
@@ -320,6 +339,12 @@ export async function pushKotShiftChange(row: ShiftChange, employeeCode: string 
   if (error) throw new Error(error.message);
   if (!response?.successRequest?.some(item => item.employeeKey === employee.key))
     throw new Error("KING OF TIME の送信結果を確認できませんでした。");
+}
+
+// KOT の備考は 200 字まで・改行やタブは送れない（中継の係が止める）ので 1 行にそろえる。
+export function kotNote(text: string) {
+  // eslint-disable-next-line no-control-regex
+  return text.replace(/[\u0000-\u001f\u007f\s]+/g, " ").trim().slice(0, 200);
 }
 
 // KOT のエラーの日付は "Thu Dec 24 00:00:00 JST 2026" の形で返る。

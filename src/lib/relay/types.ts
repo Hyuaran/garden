@@ -55,6 +55,7 @@ export type RelayRequest =
                 startEndBreakSchedule?: { start: string; end: string }[];
               }
             | { fulltimeHoliday: { code: string } }
+            | { note: string }
           ))[];
         }[];
       };
