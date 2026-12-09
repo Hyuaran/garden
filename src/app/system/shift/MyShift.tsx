@@ -44,14 +44,24 @@ export function shiftMonths() {
   d.setUTCMonth(d.getUTCMonth() + 1);
   return { current, next: d.toISOString().slice(0, 7) };
 }
+type ShiftView = "mine" | "confirmed";
+type MonthChoice = { month: string; view: ShiftView };
+
+function combinedMonths(data: MyData): MonthChoice[] {
+  const months = new Map<string, ShiftView>();
+  for (const { month } of data.submit_months ?? []) months.set(month, "mine");
+  for (const { month } of data.confirmed_months ?? []) months.set(month, "confirmed");
+  return [...months.keys()].sort().map(month => ({ month, view: months.get(month)! }));
+}
+
 function MyShiftPanel({
   endpoint = "/api/system/shift/my",
   token,
   initial,
   title,
-  view,
+  view: tabView,
 }: {
-  view: "mine" | "confirmed";
+  view?: ShiftView;
   endpoint?: string;
   token?: string;
   initial?: MyData;
@@ -59,9 +69,13 @@ function MyShiftPanel({
   title?: string;
 }) {
   const pending = useRef(false);
-  const shown = useRef(Boolean(initial));
-  const [month, setMonth] = useState(""),
-    [data, setData] = useState<MyData | null>(initial || null),
+  const shown = useRef(Boolean(tabView && initial));
+  const [tabMonth, setTabMonth] = useState("");
+  const [requestedChoice, setRequestedChoice] = useState<MonthChoice>();
+  const [selection, setSelection] = useState<{ months: MonthChoice[]; choice?: MonthChoice }>();
+  const month = tabView ? tabMonth : selection?.choice?.month ?? "";
+  const view = tabView ?? selection?.choice?.view ?? "mine";
+  const [data, setData] = useState<MyData | null>(tabView ? initial ?? null : null),
     [rows, setRows] = useState<ConfirmedDay[]>([]),
     [note, setNote] = useState(""),
     [error, setError] = useState(""),
@@ -71,50 +85,68 @@ function MyShiftPanel({
     let active = true;
     setData(null);
     setError("");
-    const requestedMonth = month || new Date()
-      .toLocaleDateString("sv-SE", { timeZone: "Asia/Tokyo" })
-      .slice(0, 7);
-    const query = new URLSearchParams({ view, month: requestedMonth });
-    void fetch(endpoint + "?" + query, {
-      headers: token ? { Authorization: "Bearer " + token } : {},
-      cache: "no-store",
-    })
-      .then(async (r) => {
-        const d = await r.json();
-        if (!r.ok) throw new Error(d.error || "読み込めませんでした。");
-        if (active) {
-          const available = view === "confirmed" ? d.confirmed_months : d.submit_months;
-          const selected = available?.some((row: { month: string }) => row.month === month);
-          if (available?.length && !selected) {
-            setMonth(available[0].month);
-            return;
-          }
-          setData(d);
-          setNote(d.submissions?.[0]?.note || "");
-          if (!month || !selected) {
-            setRows([]);
-            return;
-          }
-          const source: ConfirmedDay[] = (view === "confirmed" ? d.confirmed : d.wish) || [];
-          setRows(monthDays(month).map(work_date => {
-            const row = source.find(day => day.work_date === work_date);
-            return {
-              ...row,
-              work_date,
-              start_time: row?.start_time?.slice(0, 5) || null,
-              end_time: view === "confirmed" || d.mode === "default"
-                ? row?.end_time?.slice(0, 5) ?? null : undefined,
-            };
-          }));
-        }
-      })
-      .catch((e) => {
-        if (active) setError(e.message);
+    async function read({ month, view }: MonthChoice): Promise<MyData> {
+      const query = new URLSearchParams({ view, month });
+      const r = await fetch(endpoint + "?" + query, {
+        headers: token ? { Authorization: "Bearer " + token } : {},
+        cache: "no-store",
       });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || "読み込めませんでした。");
+      return d;
+    }
+    async function load() {
+      const { current } = shiftMonths();
+      const request: MonthChoice = tabView
+        ? { view: tabView, month: tabMonth || current }
+        : requestedChoice ?? { view: "confirmed", month: current };
+      let d = await read(request);
+      if (!active) return;
+      let choice: MonthChoice | undefined;
+      if (tabView) {
+        const available = tabView === "confirmed" ? d.confirmed_months : d.submit_months;
+        const selected = available?.some(row => row.month === tabMonth);
+        if (available?.length && !selected) {
+          setTabMonth(available[0].month);
+          return;
+        }
+        if (selected) choice = request;
+      } else {
+        const months = combinedMonths(d);
+        const preferredMonth = requestedChoice?.month ?? current;
+        choice = months.find(row => row.month === preferredMonth) ?? months[0];
+        if (choice && (choice.month !== request.month || choice.view !== request.view)) {
+          d = await read(choice);
+          if (!active) return;
+        }
+        setSelection({ months, choice });
+      }
+      setData(d);
+      setNote(d.submissions?.[0]?.note || "");
+      if (!choice) {
+        setRows([]);
+        return;
+      }
+      const { month, view } = choice;
+      const source: ConfirmedDay[] = (view === "confirmed" ? d.confirmed : d.wish) || [];
+      setRows(monthDays(month).map(work_date => {
+        const row = source.find(day => day.work_date === work_date);
+        return {
+          ...row,
+          work_date,
+          start_time: row?.start_time?.slice(0, 5) || null,
+          end_time: view === "confirmed" || d.mode === "default"
+            ? row?.end_time?.slice(0, 5) ?? null : undefined,
+        };
+      }));
+    }
+    void load().catch((e) => {
+      if (active) setError(e.message);
+    });
     return () => {
       active = false;
     };
-  }, [endpoint, token, month, view]);
+  }, [endpoint, token, tabMonth, tabView, requestedChoice]);
   async function submit() {
     if (pending.current) return;
     pending.current = true;
@@ -150,9 +182,15 @@ function MyShiftPanel({
       </section>
     );
   shown.current = true;
-  const months = (view === "confirmed"
-    ? data?.confirmed_months : data?.submit_months) || [];
-  const labels = months.map(row => `${Number(row.month.slice(5))}月のシフト`);
+  const months = tabView
+    ? ((tabView === "confirmed" ? data?.confirmed_months : data?.submit_months) ?? [])
+        .map(({ month }) => ({ month, view: tabView }))
+    : selection?.months ?? [];
+  const labels = months.map(row => {
+    const label = `${Number(row.month.slice(5))}月`;
+    if (tabView) return label + "のシフト";
+    return label + (row.view === "confirmed" ? "（確定）" : "（提出）");
+  });
   const fixed = view === "confirmed";
   const ready = Boolean(data) && months.length > 0 && !(data?.message && !fixed);
   const holidays = data?.mode === "default" ? [] : data?.holidays;
@@ -166,11 +204,13 @@ function MyShiftPanel({
             name="shift-month"
             label="表示する月"
             options={labels}
-            value={labels[months.findIndex(row => row.month === month)]}
+            value={labels[months.findIndex(row => row.month === (data ? month : requestedChoice?.month ?? month))]}
             onChange={(v) => {
               if (!pending.current) {
                 setData(null);
-                setMonth(months[labels.indexOf(v)].month);
+                const selected = months[labels.indexOf(v)];
+                if (tabView) setTabMonth(selected.month);
+                else setRequestedChoice(selected);
               }
             }}
           />
@@ -192,10 +232,11 @@ function MyShiftPanel({
           読み込み中です…
         </p>
       ) : months.length === 0 ? (
-        <p>{fixed ? "確定したシフトはまだありません。" : "提出するシフトはありません。"}</p>
+        <p>{!tabView ? "シフトはまだありません。" : fixed ? "確定したシフトはまだありません。" : "提出するシフトはありません。"}</p>
       ) : data.message && !fixed ? <p>{data.message}</p> : (
         <>
           {!fixed && !data.editable && <p>{closedMessage}</p>}
+          {!tabView && fixed && <p>日を押すとシフトを変更できます。</p>}
           {fixed ? (
             <ConfirmedShiftDays key={month} rows={rows} confirmed={Boolean(data.confirmation)}
               mode={data.mode} defaults={data.defaults} options={data.options} holidays={holidays ?? []}
@@ -264,22 +305,7 @@ export default function MyShift(props: {
   token?: string;
   initial?: MyData;
   title?: string;
-  view?: "mine" | "confirmed";
+  view?: ShiftView;
 }) {
-  const [selection, setSelection] = useState("提出");
-  const view = props.view || (selection === "提出" ? "mine" : "confirmed");
-  return (
-    <>
-      {!props.view && (
-        <RadioGroup
-          name="shift-view"
-          label="表示するシフト"
-          options={["提出", "確定"]}
-          value={selection}
-          onChange={setSelection}
-        />
-      )}
-      <MyShiftPanel key={view} {...props} view={view} />
-    </>
-  );
+  return <MyShiftPanel key={props.view} {...props} />;
 }
