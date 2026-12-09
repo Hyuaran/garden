@@ -677,6 +677,16 @@
   background: color-mix(in srgb, var(--sub, #7b8794) 28%, var(--card, #fff));
   color: var(--ink, #1f2937);
 }
+/* スマホの入口は .pageShell の外なので --card が無く、ダークで白いマスになる。ダークの色を直接持つ */
+:global(.dark) .shiftWeekend,
+:global([data-theme="dark"]) .shiftWeekend {
+  background: color-mix(in srgb, #0ea5a0 14%, var(--card, #152438));
+}
+:global(.dark) .shiftClosed,
+:global([data-theme="dark"]) .shiftClosed {
+  background: color-mix(in srgb, #b7c5d4 22%, var(--card, #152438));
+  color: var(--ink, #edf4fb);
+}
 .shiftBulk,
 .shiftCandidates {
   display: flex;
