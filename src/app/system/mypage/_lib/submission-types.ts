@@ -63,7 +63,7 @@ export function validateSubmission(
       "ecPhone",
     ],
     dependents: ["count", "details", "effectiveDate"],
-    commute_route: ["station", "effectiveDate"],
+    commute_route: ["fromStation", "toStation", "fare", "effectiveDate"],
     bank_account: [
       "bankName",
       "bankCode",
@@ -80,6 +80,8 @@ export function validateSubmission(
     required[type].some((key) => !String(payload[key] ?? "").trim())
   )
     return "必須項目を入力してください。";
+  if (type === "commute_route" && !isValidCommuteFare(payload.fare))
+    return "片道の運賃は1円以上の整数で入力してください。";
   if (
     type === "emergency_contact" &&
     !["new", "change"].includes(String(payload.kind))
@@ -107,4 +109,19 @@ export function validateSubmission(
   if (type === "nda" && payload.agreed !== true)
     return "内容への同意が必要です。";
   return null;
+}
+
+export function isValidCommuteFare(fare: unknown): fare is string | number {
+  return (typeof fare === "string" || typeof fare === "number") &&
+    /^\d+$/.test(String(fare)) && Number.isSafeInteger(Number(fare)) && Number(fare) >= 1;
+}
+
+export function commuteSubmissionSummary(payload: Record<string, unknown>): string {
+  if (!payload.fromStation || !payload.toStation) return String(payload.station ?? "");
+  return [
+    `${payload.fromStation} → ${payload.toStation}`,
+    `片道 ${payload.fare}円`,
+    `適用希望日 ${payload.effectiveDate}`,
+    payload.note ? `備考 ${payload.note}` : "",
+  ].filter(Boolean).join(" / ");
 }

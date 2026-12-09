@@ -14,3 +14,19 @@ it("扶養の変更を一覧と詳細で確認できる",async()=>{
  expect(screen.getByText("扶養を外す")).toBeInTheDocument();
  expect(screen.queryByRole("button",{name:"PDF再生成"})).not.toBeInTheDocument();
 });
+
+it.each([
+ {payload:{station:"新宿駅",effectiveDate:"2026-12-10",note:"旧申告"}, label:"新しい最寄り駅", fare:""},
+ {payload:{fromStation:"新宿駅",toStation:"東京駅",fare:200,effectiveDate:"2026-12-10",note:"転居"}, label:"乗車駅（自宅の最寄り駅）", fare:"200"},
+])("通勤申告の詳細と提案額を表示する（$label）",async({payload,label,fare})=>{
+ vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:true,json:async()=>({rows:[{
+  id:"commute-1",employee_id:"E1",submission_type:"commute_route",status:"amount_proposing",
+  payload,kintone_status:"pending",created_at:"2026-12-09T00:00:00Z",root_employees:{name:"社員A"},
+ }]})}));
+ render(<InboxPage/>);
+ fireEvent.click(await screen.findByRole("button",{name:/通勤経路変更.*社員A/}));
+ expect(screen.getByText(label)).toBeInTheDocument();
+ expect(screen.getByText("新宿駅")).toBeInTheDocument();
+ expect(screen.getByText(payload.note)).toBeInTheDocument();
+ expect(screen.getByRole("textbox",{name:"片道金額"})).toHaveValue(fare);
+});

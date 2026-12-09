@@ -24,3 +24,16 @@ it('queues even without app credentials or a KOT ID',async()=>{
   await syncSubmissionToKintone({employee_id:'EMP-1',submission_type:'bank_account',payload:{}} as SubmissionRow,{name:'社員',kot_employee_id:null,commute_monthly_cap:null});
   expect(queueRosterPush).toHaveBeenCalledWith('EMP-1','inbox');expect(fetch).not.toHaveBeenCalled();
 });
+it.each([
+  [{station:"新宿駅"}, "新宿駅"],
+  [{fromStation:"新宿駅",toStation:"東京駅",fare:200,effectiveDate:"2026-12-10",note:"転居"}, "新宿駅 → 東京駅 / 片道 200円 / 適用希望日 2026-12-10 / 備考 転居"],
+] as const)("transfers the commute details while retaining the approved fare", async (payload, details) => {
+  await syncSubmissionToKintone({
+    id:"commute-1",employee_id:"EMP-1",submission_type:"commute_route",payload,proposed_one_way:180,
+    status:"confirmed",kintone_status:"pending",kintone_note:null,created_at:"2026-12-09T00:00:00Z",
+  },
+    {name:"社員",kot_employee_id:"0001",commute_monthly_cap:1000});
+  const record=JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body)).record;
+  expect(record.文字列__1行__1.value).toBe(details);
+  expect(record.数値.value).toBe("180");
+});

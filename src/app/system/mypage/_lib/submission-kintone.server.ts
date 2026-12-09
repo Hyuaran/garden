@@ -1,5 +1,6 @@
 import { getRosterDirection, queueRosterPush } from '@/app/root/_lib/roster-push.server';
 import type {SubmissionRow} from "./submission-types";
+import { commuteSubmissionSummary } from "./submission-types";
 import { rosterLookupKey } from "@/lib/kintone/roster-lookup-key.server";
 type Employee={name:string;kot_employee_id:string|null;commute_monthly_cap:number|null};
 type SyncResult={status:"synced"|"skipped"|"failed";note:string|null};
@@ -35,7 +36,7 @@ export async function syncSubmissionToKintone(row:SubmissionRow,employee:Employe
     const lookupKey=await rosterLookupKey(kot);
     if(direct&&!rosterId)return{status:"skipped",note:"KING OF TIME の IDが名簿に無いためKintone反映をスキップ"};
     if(row.submission_type==="commute_route"){
-      await call("/k/v1/record.json","POST",`${process.env.KINTONE_COMMUTE_TOKEN||""},${rosterToken}`,{app:process.env.KINTONE_COMMUTE_APP_ID||"93",record:{ルックアップ:v(lookupKey),文字列__1行_:v(employee.name),数値:v(row.proposed_one_way),数値_0:v(employee.commute_monthly_cap),文字列__1行__1:v(p.station)}});
+      await call("/k/v1/record.json","POST",`${process.env.KINTONE_COMMUTE_TOKEN||""},${rosterToken}`,{app:process.env.KINTONE_COMMUTE_APP_ID||"93",record:{ルックアップ:v(lookupKey),文字列__1行_:v(employee.name),数値:v(row.proposed_one_way),数値_0:v(employee.commute_monthly_cap),文字列__1行__1:v(commuteSubmissionSummary(p))}});
       if(rosterId)await call("/k/v1/record.json","PUT",rosterToken,{app:rosterApp,id:rosterId,record:{交通費_片道:v(row.proposed_one_way),交通費上限:v(employee.commute_monthly_cap)}});
     }else{
       await call("/k/v1/record.json","POST",`${process.env.KINTONE_PAYROLL_ACCOUNT_TOKEN||""},${rosterToken}`,{app:process.env.KINTONE_PAYROLL_ACCOUNT_APP_ID||"92",record:{支払先:v(employee.name),文字列__1行__0:v(employee.name),ルックアップ_0:v(lookupKey),銀行名:v(p.bankName),文字列__1行_:v(p.bankCode),支店名:v(p.branchName),支店コード:v(p.branchCode),種別:v("普通"),口座番号:v(p.accountNumber),口座名義カナ:v(p.holderKana),支払用途:v("給料賃金"),稼働状況:v("○")}});

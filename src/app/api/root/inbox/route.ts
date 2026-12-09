@@ -47,7 +47,7 @@ export async function PATCH(request: Request) {
   if (
     body.action === "propose" &&
     data.submission_type === "commute_route" &&
-    Number.isInteger(body.oneWay) &&
+    Number.isSafeInteger(body.oneWay) &&
     Number(body.oneWay) >= 0
   ) {
     await admin

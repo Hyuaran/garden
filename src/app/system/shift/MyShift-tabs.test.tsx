@@ -22,8 +22,9 @@ it.each(["telema", "default"])("%sの確定行だけの月は変更できず、�
   vi.stubGlobal("fetch", vi.fn(async () => Response.json(response(mode))));
   render(<MyShift view="confirmed" />);
   fireEvent.click(await screen.findByRole("button", { name: /11\/2（.）のシフトを変更する/ }));
-  expect(screen.getByText("この日は変更できません。")).toBeInTheDocument();
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  const dialog = screen.getByRole("dialog", { name: /11\/2（.）のシフト変更/ });
+  expect(dialog).toHaveTextContent("この日は変更できません。");
+  expect(dialog).toHaveTextContent("シフトが確定していない月は変更できません。");
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /提出する$/ })).not.toBeInTheDocument();
   expect(screen.queryByRole("radio")).not.toBeInTheDocument();

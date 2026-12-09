@@ -44,10 +44,11 @@ export default function SubmissionModal({
     if (sending) return;
     setSending(true);
     setError("");
+    const payload = type === "bank_account" ? { ...values, accountType: "普通" } : values;
     const response = await fetch("/api/system/mypage/submissions", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ type, payload: values }),
+      body: JSON.stringify({ type, payload }),
     });
     const result = await response.json();
     setSending(false);
@@ -76,6 +77,11 @@ export default function SubmissionModal({
             </>
           ) : null}
           {submissionFields[type].map(([key, label, input, optional], index) => (
+            input === "ordinary" ? (
+              <FormRow key={key} label={`${index + 1} ${label}`}>
+                <RadioGroup name="account-type" label={label} options={["普通"]} value="普通" onChange={() => {}} />
+              </FormRow>
+            ) : (
             <FormRow required={!optional} key={key} label={<label htmlFor={`submission-${key}`}>{index + 1} {label}</label>}>
               {input === "textarea" ? (
                 <TextArea id={`submission-${key}`} required={!optional}
@@ -91,19 +97,19 @@ export default function SubmissionModal({
                   onChange={(e) => setValues({ ...values, [key]: e.target.value })} />
               ) : (
                 <TextField id={`submission-${key}`}
-                  type={input}
+                  type={input === "fare" ? "text" : input}
+                  inputMode={input === "fare" ? "numeric" : undefined}
+                  pattern={input === "fare" ? "0*[1-9][0-9]*" : undefined}
                   required={!optional}
                   value={String(values[key] ?? "")}
                   onChange={(e) =>
-                    setValues({ ...values, [key]: e.target.value })
+                    setValues({ ...values, [key]: input === "fare" ? e.target.value.replace(/\D/g, "") : e.target.value })
                   }
                 />
               )}
             </FormRow>
+            )
           ))}
-          {type === "bank_account" ? (
-            <p>種別は「普通」で受け付けます。</p>
-          ) : null}
           {type === "nda" ? (
             <label className={styles.agree}>
               <input

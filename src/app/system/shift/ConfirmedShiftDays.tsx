@@ -5,7 +5,7 @@ import {
   SelectField, SubmitButton, TextField, formStyles,
 } from "@/app/system/forms/_components/form-kit";
 import {
-  canChangeShift, changeResult, shiftChangeDate, shiftChangeTime,
+  absenceNotice, canChangeShift, jstClock, shiftChangeDate, shiftChangeDialogResult, shiftChangeTime,
   unavailableShiftChange, type ChangeStatus,
 } from "@/lib/shift/change";
 import { shiftSummary, startOptions, weekend, type DefaultOption, type ShiftDay } from "@/lib/shift/rules";
@@ -25,15 +25,15 @@ type Props = {
   onChange: (row: ConfirmedDay) => void;
 };
 type Choice = { start: string; end: string; label?: string };
-type Selection = { row: ConfirmedDay; choices: Choice[] };
+type Selection = { row: ConfirmedDay; choices: Choice[] | null };
+type SavedChange = { row: ConfirmedDay; status: ChangeStatus; kot_error: string | null; resume: string | null };
 
 export default function ConfirmedShiftDays(props: Props) {
   const { rows, confirmed, mode, holidays, defaults, options } = props;
   const [selection, setSelection] = useState<Selection | null>(null);
-  const [message, setMessage] = useState("");
-  const [success, setSuccess] = useState(false);
 
-  function open(row: ConfirmedDay) {
+  function availableChoices(row: ConfirmedDay, now: Date) {
+    if (!row.updated_at || !canChangeShift(confirmed, row, undefined, now)) return null;
     const date = row.work_date;
     const base = defaults?.find(day => day.work_date === date);
     const candidates: Choice[] = mode === "default" ? [
@@ -42,55 +42,60 @@ export default function ConfirmedShiftDays(props: Props) {
         start: option.start_time.slice(0, 5), end: option.end_time.slice(0, 5), label: option.label,
       }))),
     ] : startOptions(date).map(start => ({ start, end: "21:00" }));
-    const choices = candidates.filter(choice => canChangeShift(confirmed, row, choice.start));
-    if (!row.updated_at || !canChangeShift(confirmed, row) ||
-        (!row.start_time && !choices.length && !canChangeShift(confirmed, row, null))) {
-      setSuccess(false);
-      setMessage(unavailableShiftChange);
-      return;
-    }
-    setMessage("");
-    setSelection({ row, choices });
+    const choices = candidates.filter(choice => canChangeShift(confirmed, row, choice.start, now));
+    return !row.start_time && !choices.length && !canChangeShift(confirmed, row, null, now) ? null : choices;
   }
 
+  const now = new Date();
+  const today = jstClock(now).date;
+  const close = () => setSelection(null);
   return <>
-    <ResultMessage success={success}>{message}</ResultMessage>
     <ShiftCalendar firstDate={rows[0]?.work_date} wide={mode === "default"}>
       {rows.map(row => {
         const holiday = holidays.includes(row.work_date);
+        const closed = holiday && !row.start_time && row.day_kind !== "paid";
         const date = shiftChangeDate(row.work_date);
+        const unavailable = !confirmed || !row.updated_at || row.work_date < today ||
+          (row.work_date === today && availableChoices(row, now) === null);
         return <div className={[
           formStyles.shiftDay, weekend(row.work_date) ? formStyles.shiftWeekend : "",
           holiday ? formStyles.shiftClosed : "",
+          unavailable ? styles.unavailable : "",
         ].join(" ")} key={row.work_date}>
-          <ActionButton className={styles.day} aria-label={date + "のシフトを変更する"} onClick={() => open(row)}>
+          <ActionButton className={styles.dayLeft} aria-label={date + "のシフトを変更する"}
+            onClick={() => setSelection({ row, choices: availableChoices(row, new Date()) })}>
             <ShiftDayLabel date={row.work_date} longLabel={date} />
-            <span>{holiday && !row.start_time && row.day_kind !== "paid"
-              ? "定休日" : shiftChangeTime(row.day_kind, row.start_time, row.end_time)}</span>
+            <span className={closed ? undefined : styles.dayTime}>
+              {closed ? "定休日" : shiftChangeTime(row.day_kind, row.start_time, row.end_time)}
+            </span>
           </ActionButton>
         </div>;
       })}
     </ShiftCalendar>
     <p>{shiftSummary(rows, holidays.filter(date => !rows.some(row => row.work_date === date && row.start_time)))}</p>
-    {selection && <ChangeDialog {...selection} endpoint={props.endpoint} token={props.token}
+    {selection && (selection.choices === null
+      ? <FormDialog size="sm" className={styles.dialog}
+          title={shiftChangeDate(selection.row.work_date) + "のシフト変更"} onClose={close}
+          actions={<ActionButton onClick={close}>閉じる</ActionButton>}>
+          <p>{unavailableShiftChange}</p>
+          <p>{confirmed ? "過ぎた日と、開始時刻を過ぎた当日は変更できません。" :
+            "シフトが確定していない月は変更できません。"}</p>
+        </FormDialog>
+      : <ChangeDialog row={selection.row} choices={selection.choices} endpoint={props.endpoint} token={props.token}
       teamHoliday={holidays.includes(selection.row.work_date)} defaultMode={mode === "default"}
-      onClose={() => setSelection(null)}
-      onSaved={(row, status, error, resume) => {
-        props.onChange(row);
-        if (status !== "failed") setSelection(null);
-        setSuccess(status !== "failed");
-        setMessage(changeResult(status, error, resume));
-      }} />}
+      onClose={close} onSaved={props.onChange} />)}
   </>;
 }
 
-function ChangeDialog({ row, choices, endpoint, token, teamHoliday, defaultMode, onClose, onSaved }: Selection & {
+function ChangeDialog({ row, choices, endpoint, token, teamHoliday, defaultMode, onClose, onSaved }: {
+  row: ConfirmedDay;
+  choices: Choice[];
   endpoint: string;
   token?: string;
   teamHoliday: boolean;
   defaultMode: boolean;
   onClose: () => void;
-  onSaved: (row: ConfirmedDay, status: ChangeStatus, error: string | null, resume: string | null) => void;
+  onSaved: (row: ConfirmedDay) => void;
 }) {
   const current = choices.findIndex(choice => choice.start === row.start_time?.slice(0, 5) &&
     choice.end === (row.end_time?.slice(0, 5) ?? "21:00"));
@@ -100,12 +105,13 @@ function ChangeDialog({ row, choices, endpoint, token, teamHoliday, defaultMode,
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [savedFailure, setSavedFailure] = useState(false);
+  const [saved, setSaved] = useState<SavedChange | null>(null);
   const sending = useRef(false);
   const choice = choices[index];
+  const before = shiftChangeTime(row.day_kind, row.start_time, row.end_time);
 
   async function submit() {
-    if (sending.current || savedFailure) return;
+    if (sending.current || saved) return;
     if (kind === "出勤" && !choice) {
       setError(defaultMode ? "勤務時間を選んでください。" : "開始時刻を選んでください。");
       return;
@@ -133,11 +139,8 @@ function ChangeDialog({ row, choices, endpoint, token, teamHoliday, defaultMode,
         setError(result.error || "シフトを変更できませんでした。");
         return;
       }
-      if (result.status === "failed") {
-        setSavedFailure(true);
-        setError(changeResult(result.status, result.kot_error));
-      }
-      onSaved(result.row, result.status, result.kot_error, result.resume);
+      setSaved(result);
+      onSaved(result.row);
     } catch {
       setError("シフトを変更できませんでした。");
     } finally {
@@ -147,13 +150,20 @@ function ChangeDialog({ row, choices, endpoint, token, teamHoliday, defaultMode,
   }
 
   return <FormDialog size="sm" className={styles.dialog}
-    title={shiftChangeDate(row.work_date) + "のシフトを変更する"}
+    title={shiftChangeDate(row.work_date) + "のシフト変更"}
     dismissible={!busy} onClose={onClose}
-    actions={savedFailure ? <ActionButton onClick={onClose}>閉じる</ActionButton> :
-      <SubmitButton busy={busy} onClick={() => void submit()}>変更する</SubmitButton>}>
+    actions={saved ? <ActionButton key="close" autoFocus onClick={onClose}>閉じる</ActionButton> :
+      <SubmitButton busy={busy} onClick={() => void submit()}>変更を送信する</SubmitButton>}>
+    {saved ? <>
+      {saved.status !== "failed" && <p>送信しました。</p>}
+      <p>{before} → {shiftChangeTime(saved.row.day_kind, saved.row.start_time, saved.row.end_time)}</p>
+      <ResultMessage success={saved.status !== "failed"}>
+        {shiftChangeDialogResult(saved.status, saved.kot_error, saved.resume)}
+      </ResultMessage>
+      {!saved.row.start_time && <p>{absenceNotice}。</p>}
+    </> : <>
     <ResultMessage>{error}</ResultMessage>
-    {!savedFailure && <>
-    <p>今のシフト：{shiftChangeTime(row.day_kind, row.start_time, row.end_time)}</p>
+    <p>現状のシフト：{before}</p>
     <RadioGroup name="shift-change-kind" label="変更後" options={choices.length ? ["出勤", "休み"] : ["休み"]}
       value={kind} onChange={setKind} disabled={busy} />
     {kind === "出勤" && <div className={styles.times}>

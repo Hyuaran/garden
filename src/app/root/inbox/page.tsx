@@ -8,6 +8,7 @@ import {
   SUBMISSION_LABELS,
   type SubmissionRow,
   SUBMISSION_STATUS_LABELS,
+  isValidCommuteFare,
 } from "@/app/system/mypage/_lib/submission-types";
 import { colors } from "../_constants/colors";
 import { submissionFields } from "@/app/system/mypage/_lib/submission-fields";
@@ -67,7 +68,10 @@ export default function InboxPage() {
         {rows.map((row) => (
           <button
             key={row.id}
-            onClick={() => setSelected(row)}
+            onClick={() => {
+              setSelected(row);
+              setOneWay(row.submission_type === "commute_route" && isValidCommuteFare(row.payload.fare) ? String(row.payload.fare) : "");
+            }}
             style={{
               padding: 16,
               textAlign: "left",
@@ -121,7 +125,7 @@ export default function InboxPage() {
             <dl>
               {Object.entries(selected.payload).map(([k, v]) => (
                 <div key={k}>
-                  <dt style={{ fontWeight: 700 }}>{submissionFields[selected.submission_type]?.find(([key]) => key === k)?.[1] ?? k}</dt>
+                  <dt style={{ fontWeight: 700 }}>{submissionFields[selected.submission_type]?.find(([key]) => key === k)?.[1] ?? (selected.submission_type === "commute_route" && k === "station" ? "新しい最寄り駅" : k)}</dt>
                   <dd>{String(v)}</dd>
                 </div>
               ))}

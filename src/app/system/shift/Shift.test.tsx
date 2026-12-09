@@ -121,7 +121,7 @@ it("次の確定月のシフトを本人が変更できる", async () => {
   await screen.findByText(/^確定：/);
   fireEvent.click(screen.getByRole("button", { name: /\/2（.）のシフトを変更する/ }));
   expect(screen.getByRole("dialog")).toBeInTheDocument();
-  expect(screen.getByText("今のシフト：16:00〜21:00")).toBeInTheDocument();
+  expect(screen.getByText("現状のシフト：16:00〜21:00")).toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: /理由/ })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /提出する$/ })).toBeNull();
 });

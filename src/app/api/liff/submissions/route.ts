@@ -8,7 +8,7 @@ export const runtime = 'nodejs';
 const types = ['commute_route', 'bank_account'];
 const headers = {'Cache-Control':'no-store'};
 async function authenticate(request: Request, body?: {idToken?: unknown} | null) {
- return verifyLiffEmployee(request.headers.get('authorization')?.replace(/^Bearer /i, '') || body?.idToken);
+ return verifyLiffEmployee(request.headers.get('authorization')?.replace(/^Bearer /i, '') || body?.idToken, 'forms');
 }
 export async function GET(request: Request) {
  const employee = await authenticate(request);
@@ -16,11 +16,15 @@ export async function GET(request: Request) {
  try {
  const admin = getSupabaseAdmin();
  const current = await getCurrentProfile(admin, employee.employee_id, false);
+ const myNumber = await admin.from('root_employee_my_numbers')
+  .select('my_number_last4,status,submitted_at,rejection_reason')
+  .eq('employee_id', employee.employee_id).maybeSingle();
+ if (myNumber.error) return NextResponse.json({ok:false,error:'提出の状況を読み込めませんでした。'}, {status:503,headers});
  const registration = {commute_route:registrationText('commute',current.commute?.payload),bank_account:registrationText('bank_account',current.bank_account?.payload)};
  const {data, error} = await admin.from('system_mypage_submissions')
  .select('id,submission_type,status,created_at').eq('employee_id', employee.employee_id)
  .in('submission_type', types).order('created_at', {ascending:false}).limit(10);
- return NextResponse.json(error ? {ok:false,error:'申告を読み込めませんでした。'} : {ok:true,name:employee.name,rows:data,current:registration}, {status:error?500:200,headers});
+ return NextResponse.json(error ? {ok:false,error:'申告を読み込めませんでした。'} : {ok:true,name:employee.name,rows:data,current:registration,myNumber:myNumber.data}, {status:error?500:200,headers:{'Cache-Control':'private, no-store'}});
  } catch {return NextResponse.json({ok:false,error:'申告を読み込めませんでした。'}, {status:500,headers});}
 }
 export async function POST(request: Request) {

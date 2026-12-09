@@ -12,7 +12,7 @@ describe("mypage submission validation", () => {
   };
   it.each([
     ["emergency_contact", emergency],
-    ["commute_route", { station: "東京駅", effectiveDate: "2026-09-01" }],
+    ["commute_route", { fromStation: "新宿駅", toStation: "東京駅", fare: "200", effectiveDate: "2026-09-01" }],
     [
       "bank_account",
       {
@@ -40,13 +40,18 @@ describe("mypage submission validation", () => {
       validateSubmission("emergency_contact", { ...emergency, ecAddress: "" }),
     ).toMatch(/必須/);
   });
-  it("does not ask employees for commute amounts", () => {
+  it("requires the new commute fields for new submissions", () => {
     expect(
       validateSubmission("commute_route", {
         station: "東京駅",
         effectiveDate: "2026-09-01",
       }),
-    ).toBeNull();
+    ).toMatch(/必須/);
+  });
+  it.each(["0", "-1", "1.5", "1e2", "１", true, [1]])("rejects invalid commute fare %j", (fare) => {
+    expect(validateSubmission("commute_route", {
+      fromStation: "新宿駅", toStation: "東京駅", fare, effectiveDate: "2026-09-01",
+    })).toMatch(/1円以上/);
   });
   it("validates bank digits and nda agreement", () => {
     expect(

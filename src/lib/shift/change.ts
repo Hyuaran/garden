@@ -109,6 +109,18 @@ export function changeResult(status: ChangeStatus, error: string | null, resume?
   }
 }
 
+export function shiftChangeDialogResult(status: ChangeStatus, error: string | null, resume?: string | null) {
+  if (status === "sent") return "KING OF TIME に反映しました。";
+  if (status === "failed")
+    return "送信しましたが、KING OF TIME に反映できませんでした。理由：" +
+      (error || "詳細不明") + "　リーダーに連絡してください。";
+  if (status === "pending" && resume) {
+    const [hour, minute] = resume.split(":").map(Number);
+    return hour + "時" + minute + "分以降に KING OF TIME に反映します。";
+  }
+  return changeResult(status, error) + "。";
+}
+
 export function shiftChangeMessage(row: NamedShiftChange) {
   const plain = (value: string) => value.replaceAll("[", "［").replaceAll("]", "］");
   const result = row.status === "sent"

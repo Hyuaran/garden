@@ -1,5 +1,6 @@
 "use client";
 import Script from "next/script";
+import { personName } from "@/lib/line/person-name";
 import LiffLoading from "../_components/LiffLoading";
 import { useRef, useState } from "react";
 import { FormPage, FixedValue, formStyles } from "@/app/system/forms/_components/form-kit";
@@ -41,7 +42,7 @@ export default function ShiftPage() {
         );
         return;
       }
-      setName(result.name || "");
+      setName(personName(result.name));
       setToken(idToken);
       setMessage("");
     } catch {

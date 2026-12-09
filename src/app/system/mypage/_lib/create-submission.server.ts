@@ -13,6 +13,8 @@ export async function createSubmission(employee: {employee_id: string; name: str
   if (error) return NextResponse.json({ ok: false, error }, { status: 400 });
   const payload = {
     ...body.payload,
+    ...(body.type === "bank_account" ? { accountType: "普通" } : {}),
+    ...(body.type === "commute_route" ? { fare: Number(body.payload.fare) } : {}),
     ...(body.type === "nda" ? { signedAt: new Date().toISOString() } : {}),
   };
   const admin = getSupabaseAdmin();
