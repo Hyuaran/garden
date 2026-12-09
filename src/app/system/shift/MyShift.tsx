@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState, useRef } from "react";
+import LiffLoading from "@/app/liff/_components/LiffLoading";
 import DoneOverlay from "@/app/system/_components/DoneOverlay/DoneOverlay";
 import {
   formStyles,
@@ -178,7 +179,7 @@ function MyShiftPanel({
   if (!data && !shown.current)
     return (
       <section style={{ minHeight: 560 }} aria-busy="true">
-        {error ? <ResultMessage>{error}</ResultMessage> : <p role="status">読み込み中です…</p>}
+        {error ? <ResultMessage>{error}</ResultMessage> : <LiffLoading />}
       </section>
     );
   shown.current = true;
@@ -228,9 +229,7 @@ function MyShiftPanel({
       </div>
       <ResultMessage>{error}</ResultMessage>
       {!data ? (
-        <p role="status" aria-busy="true">
-          読み込み中です…
-        </p>
+        <LiffLoading />
       ) : months.length === 0 ? (
         <p>{!tabView ? "シフトはまだありません。" : fixed ? "確定したシフトはまだありません。" : "提出するシフトはありません。"}</p>
       ) : data.message && !fixed ? <p>{data.message}</p> : (

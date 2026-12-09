@@ -69,7 +69,7 @@ it('submits the embedded form using the same LINE token and updates the status',
  fireEvent.change(screen.getByLabelText(/マイナンバー（12桁）/),{target:{value:'123456789018'}});
  fireEvent.change(screen.getByLabelText(/カードの写真/),{target:{files:[new File(['photo'],'photo.png',{type:'image/png'})]}});
  fireEvent.submit(screen.getByRole('button',{name:'送信する'}).closest('form')!);
- expect(await screen.findByText('確認中')).toBeVisible();
+ expect(await screen.findByText('提出済み')).toBeVisible();
  expect(fetch).toHaveBeenCalledTimes(2);
  expect(fetch).toHaveBeenLastCalledWith('/api/liff/my-number',expect.objectContaining({
   method:'POST',headers:{Authorization:'Bearer token'},body:expect.any(FormData),

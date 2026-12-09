@@ -21,7 +21,7 @@ export default function MyNumberPage() {
    setToken(idToken);setRow(data.row);setReady(true);setMessage('');
   }catch{setMessage('確認できませんでした。時間をおいてもう一度お試しください。');}
  }
- return <div style={{maxWidth:560,margin:'0 auto',padding:16}}><FormPage title='マイナンバーの提出' submitterName="" employeeNumber="" embedded>
+ return <div style={{maxWidth:560,margin:'0 auto',padding:16}}><FormPage title='マイナンバーの提出' submitterName="" employeeNumber="" embedded plain>
  {ready?<MyNumberForm endpoint="/api/liff/my-number" authorization={'Bearer '+token} initialRow={row}/>:message==='確認中です'?<LiffLoading/>:<ResultMessage>{message}</ResultMessage>}
  {id&&<Script src="https://static.line-scdn.net/liff/edge/2/sdk.js" strategy="afterInteractive" onReady={()=>void initialize()} onError={()=>setMessage('確認できませんでした。')}/>}
  </FormPage></div>;

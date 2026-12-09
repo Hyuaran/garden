@@ -113,7 +113,7 @@ it("表示できる月がなければ案内だけを出す", async () => {
 it.each(["mine", undefined] as const)("月一覧を取得するまで月とカレンダーを描かない (%s)", view => {
   vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
   render(<MyShift view={view} />);
-  expect(screen.getByText("読み込み中です…")).toBeInTheDocument();
+  expect(screen.getByText("読み込んでいます")).toBeInTheDocument();
   expect(screen.queryByRole("radio")).not.toBeInTheDocument();
   expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
 });

@@ -11,7 +11,7 @@ import MyNumberForm, { type MyNumberStatus } from '@/lib/my-number/MyNumberForm'
 type SubmissionKind = 'commute_route' | 'bank_account';
 type Kind = SubmissionKind | 'my_number';
 const labels: Record<Kind,string> = {commute_route:'通勤経路の変更',bank_account:'給与受取口座の変更',my_number:'マイナンバーの提出'};
-const myNumberLabels: Record<string, string> = {pending:'確認中',confirmed:'提出済み',rejected:'差し戻し'};
+const myNumberLabels: Record<string, string> = {pending:'提出済み',confirmed:'提出済み',rejected:'差し戻し'};
 const statuses = SUBMISSION_STATUS_LABELS;
 type Liff = {init:(options:{liffId:string})=>Promise<void>;isInClient:()=>boolean;isLoggedIn:()=>boolean;getIDToken:()=>string|null};
 export default function FormsPage() {
@@ -54,7 +54,7 @@ export default function FormsPage() {
   } catch {setResult('送信できませんでした。時間をおいてもう一度お試しください。');}
   finally {submitting.current=false;setSending(false);}
  }
- return <div style={{maxWidth:560,margin:'0 auto',padding:16}}><FormPage title={name?name+'さんの申告':'申告'} submitterName="" employeeNumber="" embedded>
+ return <div style={{maxWidth:560,margin:'0 auto',padding:16}}><FormPage title={name?name+'さんの申告':'申告'} submitterName="" employeeNumber="" embedded plain>
  {!ready?(message==='確認中です'?<LiffLoading/>:<FixedValue>{message}</FixedValue>):<>
  <FormRow label="現在の登録内容" expanded>
  <dl style={{display:'grid',gridTemplateColumns:'max-content minmax(0, 1fr)',gap:'6px 12px',margin:0}}>

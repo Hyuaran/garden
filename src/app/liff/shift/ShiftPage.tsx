@@ -57,7 +57,7 @@ export default function ShiftPage() {
     );
   return (
     <div style={{ maxWidth: 560, margin: "0 auto", padding: 16 }}>
-      <FormPage title={name ? name + "さんのシフト" : "シフト"} submitterName="" employeeNumber="" embedded>
+      <FormPage title={name ? name + "さんのシフト" : "シフト"} submitterName="" employeeNumber="" embedded plain>
         {token ? (
           <MyShift endpoint="/api/liff/shift" token={token} />
         ) : message === "確認中です" ? (
