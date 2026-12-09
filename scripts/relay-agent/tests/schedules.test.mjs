@@ -146,7 +146,7 @@ it("allows a lunch break and a full-day holiday, and rejects other shapes", () =
   };
   expect(() => send({ ...work, startEndBreakSchedule: [lunch] })).not.toThrow();
   expect(() => send({ fulltimeHoliday: { code: "9" } })).not.toThrow();
-  expect(() => send({ ...work, note: "x" })).toThrow();
+  expect(() => send({ ...work, note: "x" })).not.toThrow(); // 1.5.0 から備考を許可
   expect(() => send({ ...work, startEndBreakSchedule: [] })).toThrow();
   expect(() =>
     send({ ...work, fulltimeHoliday: { code: "9" } }),
@@ -158,4 +158,19 @@ it("allows a lunch break and a full-day holiday, and rejects other shapes", () =
       startEndBreakSchedule: [{ ...lunch, start: "2026-12-06T13:00+09:00" }],
     }),
   ).toThrow();
+});
+
+it("allows an optional note (1.5.0) and rejects bad notes", () => {
+  const day = body.employeeScheduleRequests[0].dailySchedules[0];
+  const withDay = (d) => ({ employeeScheduleRequests: [{ employeeKey: "abc123", dailySchedules: [d] }] });
+  const ok = (d) => buildKotRequest({ method: "PUT", path: "/daily-schedules", body: withDay(d) }, env);
+  expect(() => ok({ ...day, note: "体調不良のため18時から" })).not.toThrow();
+  expect(() => ok({ workingDate: "2026-12-02", workPlaceDivisionCode: "1000", note: "欠勤：体調不良" })).not.toThrow();
+  expect(() => ok({ workingDate: "2026-12-02", workPlaceDivisionCode: "1000", fulltimeHoliday: { code: "3" }, note: "欠勤" })).not.toThrow();
+  expect(() => ok({ ...day, note: "" })).toThrow();
+  expect(() => ok({ ...day, note: "a\nb" })).toThrow();
+  expect(() => ok({ ...day, note: "x".repeat(201) })).toThrow();
+  expect(() => ok({ ...day, note: 1 })).toThrow();
+  expect(() => ok({ workingDate: "2026-12-02", workPlaceDivisionCode: "1000" })).toThrow();
+  expect(() => ok({ ...day, note: "a", extra: 1 })).toThrow();
 });

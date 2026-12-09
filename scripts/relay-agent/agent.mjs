@@ -358,7 +358,17 @@ function validScheduleTime(value, workingDate) {
   );
 }
 
-// 1日分の形は「出勤（休憩は任意）」か「全日休暇」の2つだけ許可する。
+// 備考（note）は任意。1〜200 文字・改行やタブなどの制御文字なし（1.5.0）。
+function validScheduleNote(value) {
+  return (
+    typeof value === "string" &&
+    value.trim().length > 0 &&
+    value.length <= 200 &&
+    !/[\u0000-\u001f\u007f]/.test(value)
+  );
+}
+
+// 1日分の形は「出勤（休憩は任意）」「全日休暇」「備考だけ」の3つだけ許可する。どれも備考は任意。
 function validScheduleDay(day) {
   if (
     !day ||
@@ -367,6 +377,12 @@ function validScheduleDay(day) {
     !/^[a-zA-Z0-9-]+$/.test(day.workPlaceDivisionCode)
   ) {
     return false;
+  }
+  if ("note" in day) {
+    if (!validScheduleNote(day.note)) return false;
+    const { note, ...rest } = day;
+    if (Object.keys(rest).sort().join() === "workPlaceDivisionCode,workingDate") return true;
+    return validScheduleDay(rest);
   }
   const keys = Object.keys(day).sort().join();
   if (keys === "fulltimeHoliday,workPlaceDivisionCode,workingDate") {
