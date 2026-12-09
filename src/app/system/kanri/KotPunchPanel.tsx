@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import Modal from "@/app/system/_components/Modal/Modal";
 import DoneOverlay from "@/app/system/_components/DoneOverlay/DoneOverlay";
+import { shiftChangeDate } from "@/lib/shift/change";
 import {
   ActionButton,
   SubmitButton,
@@ -20,6 +21,8 @@ type SendRow = {
 };
 type SendData = { startDate: string | null; rows: SendRow[] };
 type Closing = { name: string; employeeKey: string; isClosing: boolean };
+type Absence = { name: string; work_date: string; reason: string; entered: boolean };
+type ClosingData = { rows: Closing[]; absences: Absence[]; confirmed: boolean };
 async function json(response: Response) {
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || "処理できませんでした。");
@@ -33,7 +36,7 @@ export default function KotPunchPanel({
   onGate: (ready: boolean) => void;
 }) {
   const [data, setData] = useState<SendData | null>(null);
-  const [closing, setClosing] = useState<Closing[] | null>(null);
+  const [closing, setClosing] = useState<ClosingData | null>(null);
   const [closingError, setClosingError] = useState("");
   const [error, setError] = useState("");
   const [result, setResult] = useState("");
@@ -84,11 +87,11 @@ export default function KotPunchPanel({
     setClosingError("");
     gateRef.current(false);
     try {
-      const response = await json(
+      const response: ClosingData = await json(
         await fetch("/api/system/kanri/kot-closing?date=" + snapshot),
       );
       if (activeDate.current !== snapshot) return;
-      setClosing(response.rows);
+      setClosing(response);
       gateRef.current(response.confirmed === true);
     } catch (error) {
       if (activeDate.current === snapshot) {
@@ -216,9 +219,9 @@ export default function KotPunchPanel({
         <h3>KING OF TIME の締め</h3>
         {closing ? (
           <p>
-            締めずみ {closing.filter((row) => row.isClosing).length}人　未{" "}
-            {closing.filter((row) => !row.isClosing).length}人 （
-            {closing
+            締めずみ {closing.rows.filter((row) => row.isClosing).length}人　未{" "}
+            {closing.rows.filter((row) => !row.isClosing).length}人 （
+            {closing.rows
               .filter((row) => !row.isClosing)
               .map((row) => row.name)
               .join("・")}
@@ -243,6 +246,25 @@ export default function KotPunchPanel({
           </>
         )}
       </div>
+      {closing && (
+        <div className={styles.closing}>
+          <h3>KING OF TIME の欠勤</h3>
+          {closing.absences.some((row) => !row.entered) ? (
+            <p>欠勤の入力が必要な人がいます。KING OF TIME の画面で欠勤を入力してから、もう一度確かめてください。</p>
+          ) : (
+            <p>欠勤の入力が必要な人はいません。</p>
+          )}
+          {closing.absences.length > 0 && (
+            <ul>
+              {closing.absences.map((row, index) => (
+                <li key={index}>
+                  {row.name}　{shiftChangeDate(row.work_date)}　{row.entered ? "入力済み" : "理由：" + row.reason}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       {confirm && (
         <Modal
           title={
@@ -269,7 +291,7 @@ export default function KotPunchPanel({
           <p>
             {confirm === "send"
               ? `${ready.length}人分（${ready.reduce((sum, row) => sum + row.transformed.punches.length, 0)}件）を送ります。送った打刻は Garden から修正できません。`
-              : "締めずみを確認できていません。対象日を確認してから取り込んでください。"}
+              : "締めと欠勤の入力を確認できていません。対象日を確認してから取り込んでください。"}
           </p>
         </Modal>
       )}

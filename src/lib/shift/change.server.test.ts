@@ -51,7 +51,7 @@ beforeEach(() => {
         after_kind: params.p_kind, after_start: params.p_start, after_end: params.p_end,
         reason: params.p_reason, status: isUnsent ? "garden_only" : "pending",
         kot_error: null, is_team_holiday: false, needs_absence: params.p_kind === "rest",
-        delayed: false, claim_until: null,
+        delayed: false, claim_until: null, absence_checked_at: null,
       };
       prior = { ...prior, updated_at: created };
       return { data: row };

@@ -10,6 +10,7 @@ it("keeps the import gate closed until every person is closed and never reads cl
         ? { startDate: null, rows: [] }
         : {
             confirmed: false,
+            absences: [],
             rows: [{ employeeKey: "1", name: "社員", isClosing: false }],
           },
     ),
@@ -27,6 +28,7 @@ it("keeps the import gate closed until every person is closed and never reads cl
   fetch.mockImplementation(async () =>
     Response.json({
       confirmed: true,
+      absences: [],
       rows: [{ employeeKey: "1", name: "社員", isClosing: true }],
     }),
   );
@@ -49,6 +51,7 @@ it("requires an explicit confirmation before bypassing an unavailable closing ch
     await screen.findByRole("button", { name: "確かめずに進む" }),
   );
   expect(screen.getByRole("dialog")).toBeInTheDocument();
+  expect(screen.getByText(/締めと欠勤の入力を確認できていません/)).toBeInTheDocument();
   expect(gate).toHaveBeenLastCalledWith(false);
   fireEvent.click(
     screen.getAllByRole("button", { name: "確かめずに進む" }).at(-1)!,

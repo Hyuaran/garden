@@ -16,6 +16,35 @@ describe("KanriPortalClient", () => {
     kot_daily: { label: "勤怠（KING OF TIME）", count: 0, unit: "行" },
   };
 
+  it("欠勤の未入力がある間は取り込めず、再確認で入力済みになると取り込める", async () => {
+    let entered = false;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/kot-closing")) return Response.json({
+        confirmed: entered,
+        rows: [{ name: "南薗 優樹", employeeKey: "key", isClosing: true }],
+        absences: [{ name: "南薗 優樹", work_date: "2026-12-18", reason: "通院のため", entered }],
+      });
+      if (url.includes("/kot-send")) return Response.json({ startDate: null, rows: [] });
+      return Response.json({ inputs: { hoursByTeamByDate: {}, openRateByTeamByProduct: {} } });
+    }));
+    render(<KanriPortalClient creatorName="manager" today="2026-12-18"
+      initialRuns={[]} initialHolidays={[]} initialProducts={[]} initialTeams={[]} initialPeople={[]} />);
+    expect(screen.queryByRole("heading", { name: "KING OF TIME の欠勤" })).not.toBeInTheDocument();
+    const importButton = screen.getByRole("button", { name: "データを取り込む" });
+    const checkButton = screen.getByRole("button", { name: "締めを確かめる" });
+    fireEvent.click(checkButton);
+    expect(await screen.findByText(/欠勤の入力が必要な人がいます/)).toBeInTheDocument();
+    expect(screen.getByText(/南薗 優樹.*12\/18（金）.*理由：通院のため/)).toBeInTheDocument();
+    expect(importButton).toBeDisabled();
+
+    entered = true;
+    fireEvent.click(checkButton);
+    expect(await screen.findByText(/南薗 優樹.*12\/18（金）.*入力済み/)).toBeInTheDocument();
+    expect(screen.getByText("欠勤の入力が必要な人はいません。")).toBeInTheDocument();
+    expect(importButton).toBeEnabled();
+  });
+
   it("shows actual, point, and amount total rows in the calculated grid", async () => {
     vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
       const url = String(input);

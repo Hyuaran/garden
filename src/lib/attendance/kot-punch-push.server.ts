@@ -55,10 +55,11 @@ export async function punchRelay(
   request: RelayRequest,
   actor: string,
   requirePunchVersion = true,
+  timeoutMs?: number,
 ) {
   await punchReady(requirePunchVersion);
   const job = await enqueueRelayJob("kot", request, actor);
-  return waitRelayJob(job.id);
+  return waitRelayJob(job.id, { timeoutMs });
 }
 export async function punchSendRows(date: string) {
   const db = getSupabaseAdmin();

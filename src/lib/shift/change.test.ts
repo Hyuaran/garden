@@ -52,7 +52,7 @@ const message = {
 } as NamedShiftChange;
 
 it("出勤時刻の変更を通知する", () => {
-  expect(shiftChangeMessage(message)).toBe("[info][title]シフトの変更[/title]姓 名さん　12/18（金）14:00〜21:00 → 18:00〜21:00（KING OF TIME に反映済み）\n理由：通院のため[/info]");
+  expect(shiftChangeMessage(message)).toBe("[info][title]シフト変更のお知らせ[/title]姓 名さん\n12/18（金）\n14:00〜21:00 → 18:00〜21:00（KING OF TIME に反映済み）\n理由：通院のため[/info]");
 });
 
 it("休みは予定の削除と欠勤入力を通知する", () => {

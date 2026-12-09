@@ -18,11 +18,24 @@ export type ShiftChange = {
   kot_error: string | null;
   is_team_holiday: boolean;
   needs_absence: boolean;
+  absence_checked_at: string | null;
   delayed: boolean;
   created_at: string;
   claim_until: string | null;
 };
 export type NamedShiftChange = ShiftChange & { name: string };
+
+// 出勤に戻した日を除くため、全変更から最後の行を選んでから絞り込む。
+export function absenceRows(rows: NamedShiftChange[]) {
+  const latest = new Map<string, NamedShiftChange>();
+  for (const row of rows) {
+    const key = row.employee_id + "|" + row.work_date;
+    const seen = latest.get(key);
+    if (!seen || row.created_at > seen.created_at) latest.set(key, row);
+  }
+  return [...latest.values()].filter(row => row.needs_absence)
+    .sort((x, y) => x.work_date.localeCompare(y.work_date) || x.name.localeCompare(y.name, "ja"));
+}
 
 export function jstClock(now: Date) {
   return {
@@ -104,9 +117,9 @@ export function shiftChangeMessage(row: NamedShiftChange) {
       ? "Garden の確定シフトを変更しました。KING OF TIME へはまとめて送ります"
       : "KING OF TIME に反映できませんでした：" + plain(row.kot_error ?? "");
   return [
-    "[info][title]シフトの変更[/title]" + plain(row.name.trim().replace(/\s+/g, " ")) +
-      "さん　" + shiftChangeDate(row.work_date) +
-      shiftChangeTime(row.before_kind, row.before_start, row.before_end) + " → " +
+    "[info][title]シフト変更のお知らせ[/title]" + plain(row.name.trim().replace(/\s+/g, " ")) + "さん",
+    shiftChangeDate(row.work_date),
+    shiftChangeTime(row.before_kind, row.before_start, row.before_end) + " → " +
       shiftChangeTime(row.after_kind, row.after_start, row.after_end) + "（" + result + "）" +
       (row.is_team_holiday ? "（テレマの定休日の出勤）" : ""),
     ...(row.needs_absence ? ["※" + absenceNotice] : []),
