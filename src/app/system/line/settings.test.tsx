@@ -14,15 +14,27 @@ beforeEach(()=>{
   HTMLDialogElement.prototype.close=vi.fn();
   localStorage.clear(); window.history.replaceState(null,'','/?tab=people');
 });
-afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.unstubAllEnvs();});
+afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();vi.unstubAllEnvs();});
 it('画像を選ぶと送信を一時停止し、確認に見本を出してから外せる', async () => {
   const image = { url: 'https://storage.example/photo.png', previewUrl: 'https://storage.example/preview.jpg' };
+  const signedUrl = 'https://storage.example/signed-original';
+  const previewSignedUrl = 'https://storage.example/signed-preview';
+  const original = new File(['png'], 'photo.png', { type: 'image/png' });
+  const preview = new Blob(['preview'], { type: 'image/jpeg' });
+  const close = vi.fn();
+  const createImageBitmap = vi.fn().mockResolvedValue({ width: 600, height: 1200, close });
+  vi.stubGlobal('createImageBitmap', createImageBitmap);
+  const drawImage = vi.fn();
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage, fillRect: vi.fn() } as unknown as CanvasRenderingContext2D);
+  const toBlob = vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback, type, quality) => {
+    callback(quality === 0.8 ? new Blob([new Uint8Array(1_000_001)], { type }) : preview);
+  });
   let finish!: (response: Response) => void;
   const pending = new Promise<Response>(resolve => { finish = resolve; });
   const fetcher = vi.fn(async (_url: string, init?: RequestInit) => {
     if (init?.method === 'PUT') return new Response();
     const action = init?.body ? JSON.parse(String(init.body)).action : undefined;
-    if (action === 'imageUploadStart') return Response.json({ id: 'upload', signedUrl: 'https://storage.example/signed' });
+    if (action === 'imageUploadStart') return Response.json({ id: 'upload', signedUrl, previewSignedUrl });
     if (action === 'imageUploadFinish') return pending;
     if (action === 'preview') return Response.json({ people: [], remaining: 10, id: 'draft', expires: 1, signature: 'test' });
     return Response.json(data);
@@ -34,9 +46,18 @@ it('画像を選ぶと送信を一時停止し、確認に見本を出してか�
   fireEvent.change(screen.getByLabelText('送信内容'), { target: { value: '本文' } });
   const send = screen.getByRole('button', { name: '送信する' });
   const input = screen.getByLabelText('画像ファイル');
-  fireEvent.change(input, { target: { files: [new File(['png'], 'photo.png', { type: 'image/png' })] } });
+  fireEvent.change(input, { target: { files: [original] } });
   expect(send).toBeDisabled();
   expect(screen.getByText('画像をアップロード中…')).toBeInTheDocument();
+  await waitFor(() => expect(fetcher.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(2));
+  expect(send).toBeDisabled();
+  expect(createImageBitmap).toHaveBeenCalledWith(original, { imageOrientation: 'from-image' });
+  expect(drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 512, 1024);
+  expect(close).toHaveBeenCalledOnce();
+  expect(toBlob.mock.calls.map(([, type, quality]) => [type, quality])).toEqual([['image/jpeg', 0.8], ['image/jpeg', 0.7]]);
+  expect(fetcher.mock.calls.filter(([, init]) => init?.method === 'PUT').map(([url, init]) => [url, init?.body])).toEqual([
+    [signedUrl, original], [previewSignedUrl, preview],
+  ]);
   finish(Response.json(image));
   expect(await screen.findByRole('img', { name: '画像 1' })).toHaveAttribute('src', image.previewUrl);
   expect(send).toBeEnabled();

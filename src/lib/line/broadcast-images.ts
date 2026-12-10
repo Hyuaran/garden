@@ -3,6 +3,7 @@ export type BroadcastImage = { url: string; previewUrl: string };
 export const LINE_IMAGE_BUCKET = 'line-images';
 export const LINE_IMAGE_LIMIT = 4;
 export const LINE_IMAGE_MAX_BYTES = 10_000_000;
+export const LINE_PREVIEW_MAX_BYTES = 1_000_000;
 export const LINE_IMAGE_TYPES = ['image/jpeg', 'image/png'] as const;
 
 export function validateLineImageFile(type: unknown, size: unknown) {

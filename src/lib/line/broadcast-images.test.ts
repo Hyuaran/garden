@@ -1,11 +1,13 @@
+// @vitest-environment node
 import { afterEach, expect, it, vi } from 'vitest';
-import sharp from 'sharp';
-import { prepareBroadcastImage, validateBroadcastImages } from './broadcast-images.server';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
+import { beginBroadcastImageUpload, finishBroadcastImageUpload, validateBroadcastImages } from './broadcast-images.server';
 import { broadcastMessages, pushLineStaffMessages } from './staff-client';
 
 const origin = 'https://example.supabase.co';
 const base = origin + '/storage/v1/object/public/line-images/broadcast/00000000-0000-4000-8000-000000000001';
 const image = { url: base + '.png', previewUrl: base + '_preview.jpg' };
+vi.mock('@/lib/supabase/admin', () => ({ getSupabaseAdmin: vi.fn() }));
 afterEach(() => vi.unstubAllEnvs());
 
 it('accepts four same-bucket image pairs and rejects five and foreign or mismatched URLs', () => {
@@ -32,17 +34,53 @@ it('sends text followed by images in a single multicast and supports text alone'
   });
 });
 
-it.each(['png', 'jpeg'] as const)('makes a JPEG preview with a 1024px long edge from %s', async format => {
-  const source = await sharp({ create: { width: 1200, height: 600, channels: 3, background: 'red' } })
-    .toFormat(format).toBuffer();
-  const { preview } = await prepareBroadcastImage(source, 'image/' + format);
-  expect(await sharp(preview).metadata()).toMatchObject({ format: 'jpeg', width: 1024, height: 512 });
-  expect(preview.length).toBeLessThanOrEqual(1_000_000);
-  await expect(prepareBroadcastImage(source, 'image/gif')).rejects.toThrow();
-  await expect(prepareBroadcastImage(source, format === 'png' ? 'image/jpeg' : 'image/png')).rejects.toThrow();
+const jpeg = new Blob([Uint8Array.of(255, 216, 255)], { type: 'image/jpeg' });
+const png = new Blob([Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10)], { type: 'image/png' });
+const invalid = new Blob(['not an image'], { type: 'image/jpeg' });
+const actor = 'employee';
+const publicPrefix = origin + '/storage/v1/object/public/line-images/';
+
+function mockStorage(original: Blob, preview: Blob) {
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', origin);
+  const staging = {
+    createSignedUploadUrl: vi.fn(async (path: string) => ({ data: { signedUrl: origin + '/' + path } })),
+    download: vi.fn(async (path: string) => ({ data: path.endsWith('_preview.jpg') ? preview : original })),
+    remove: vi.fn().mockResolvedValue({}),
+  };
+  const published = {
+    getPublicUrl: (path: string) => ({ data: { publicUrl: publicPrefix + path } }),
+    upload: vi.fn().mockResolvedValue({}),
+    remove: vi.fn().mockResolvedValue({}),
+  };
+  vi.mocked(getSupabaseAdmin).mockReturnValue({
+    storage: { from: (bucket: string) => bucket === 'line-images-staging' ? staging : published },
+  } as unknown as ReturnType<typeof getSupabaseAdmin>);
+  return { staging, published };
+}
+
+it.each([png, jpeg])('signs both staging paths and publishes valid original and preview bytes', async original => {
+  const { staging, published } = mockStorage(original, jpeg);
+  const { id, signedUrl, previewSignedUrl } = await beginBroadcastImageUpload(actor, original.type, original.size);
+  expect(signedUrl).toMatch(new RegExp(`/[a-f0-9]{64}/${id}$`));
+  expect(previewSignedUrl).toBe(signedUrl + '_preview.jpg');
+  expect(staging.createSignedUploadUrl).toHaveBeenCalledTimes(2);
+
+  const result = await finishBroadcastImageUpload(actor, id);
+  expect(validateBroadcastImages([result])).toEqual([result]);
+  expect(published.upload).toHaveBeenNthCalledWith(1, result.previewUrl.slice(publicPrefix.length), jpeg, { contentType: jpeg.type });
+  expect(published.upload).toHaveBeenNthCalledWith(2, result.url.slice(publicPrefix.length), original, { contentType: original.type });
+  expect(staging.remove).toHaveBeenCalledWith([signedUrl.slice(origin.length + 1), previewSignedUrl.slice(origin.length + 1)]);
 });
 
-it('rejects corrupt content and oversized files', async () => {
-  await expect(prepareBroadcastImage(Buffer.from('not an image'), 'image/png')).rejects.toThrow();
-  await expect(prepareBroadcastImage(Buffer.alloc(10_000_001), 'image/jpeg')).rejects.toThrow('10MB');
+it.each([
+  ['a non-JPEG preview', jpeg, new Blob([png], { type: 'image/jpeg' }), '見本'],
+  ['a preview over 1MB', jpeg, new Blob([jpeg, new Uint8Array(999_998)], { type: 'image/jpeg' }), '見本'],
+  ['an invalid original', invalid, jpeg, 'JPEG または PNG'],
+  ['an original over 10MB', new Blob([jpeg, new Uint8Array(9_999_998)], { type: 'image/jpeg' }), jpeg, '10MB'],
+] as const)('rejects %s before publishing', async (_label, original, preview, message) => {
+  const { staging, published } = mockStorage(original, preview);
+  const id = '00000000-0000-4000-8000-000000000001';
+  await expect(finishBroadcastImageUpload(actor, id)).rejects.toThrow(message);
+  expect(published.upload).not.toHaveBeenCalled();
+  expect(staging.remove).toHaveBeenCalledWith([expect.stringMatching(new RegExp(id + '$')), expect.stringMatching(new RegExp(id + '_preview.jpg$'))]);
 });

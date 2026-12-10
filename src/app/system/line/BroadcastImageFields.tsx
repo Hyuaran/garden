@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { LINE_IMAGE_LIMIT, LINE_IMAGE_TYPES, validateLineImageFile, type BroadcastImage } from '@/lib/line/broadcast-images';
+import { LINE_IMAGE_LIMIT, LINE_IMAGE_TYPES, LINE_PREVIEW_MAX_BYTES, validateLineImageFile, type BroadcastImage } from '@/lib/line/broadcast-images';
 import { ActionButton, ActionRow, FormRow, ResultMessage } from '../forms/_components/form-kit';
 import spinnerStyles from '../_components/UpdatedStamp/updated-stamp.module.css';
 
@@ -33,6 +33,39 @@ async function uploadAction<T>(payload: object): Promise<T> {
   return result;
 }
 
+async function makePreview(file: File) {
+  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => {
+    throw new Error('画像を読み込めませんでした。');
+  });
+  const canvas = document.createElement('canvas');
+  try {
+    const scale = 1024 / Math.max(bitmap.width, bitmap.height);
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext('2d', { alpha: false });
+    if (!context) throw new Error('画像を読み込めませんでした。');
+    context.fillStyle = 'white';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  } finally {
+    bitmap.close();
+  }
+  for (const quality of [0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1]) {
+    const preview = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
+    if (preview?.type !== 'image/jpeg') break;
+    if (preview.size <= LINE_PREVIEW_MAX_BYTES) return preview;
+  }
+  throw new Error('画像の見本を作成できませんでした。');
+}
+
+async function uploadToStaging(url: string, image: Blob) {
+  const response = await fetch(url, {
+    method: 'PUT', body: image, headers: { 'Content-Type': image.type },
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!response.ok) throw new Error('画像をアップロードできませんでした。');
+}
+
 export function BroadcastImageFields({ images, disabled, uploading, onUploading, onChange }: {
   images: BroadcastImage[];
   disabled: boolean;
@@ -61,14 +94,12 @@ export function BroadcastImageFields({ images, disabled, uploading, onUploading,
     const next = [...images];
     try {
       for (const file of files) {
-        const { id, signedUrl } = await uploadAction<{ id: string; signedUrl: string }>({
+        const preview = await makePreview(file);
+        const { id, signedUrl, previewSignedUrl } = await uploadAction<{ id: string; signedUrl: string; previewSignedUrl: string }>({
           action: 'imageUploadStart', type: file.type, size: file.size,
         });
-        const response = await fetch(signedUrl, {
-          method: 'PUT', body: file, headers: { 'Content-Type': file.type },
-          signal: AbortSignal.timeout(30_000),
-        });
-        if (!response.ok) throw new Error('画像をアップロードできませんでした。');
+        await uploadToStaging(signedUrl, file);
+        await uploadToStaging(previewSignedUrl, preview);
         next.push(await uploadAction<BroadcastImage>({ action: 'imageUploadFinish', id }));
         onChange([...next]);
       }

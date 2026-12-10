@@ -1,7 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import sharp from 'sharp';
 import { getSupabaseAdmin } from '@/lib/supabase/admin';
-import { LINE_IMAGE_BUCKET, LINE_IMAGE_LIMIT, validateLineImageFile, type BroadcastImage } from './broadcast-images';
+import { LINE_IMAGE_BUCKET, LINE_IMAGE_LIMIT, LINE_PREVIEW_MAX_BYTES, validateLineImageFile, type BroadcastImage } from './broadcast-images';
 
 const STAGING_BUCKET = 'line-images-staging';
 const UUID = '[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}';
@@ -34,49 +33,45 @@ function stagingPath(actor: string, id: string) {
 export async function beginBroadcastImageUpload(actor: string, type: unknown, size: unknown) {
   validateLineImageFile(type, size);
   const id = randomUUID();
-  const { data, error } = await getSupabaseAdmin().storage.from(STAGING_BUCKET)
-    .createSignedUploadUrl(stagingPath(actor, id));
-  if (error || !data) throw new Error('画像のアップロードを開始できませんでした。');
-  return { id, signedUrl: data.signedUrl };
+  const staging = getSupabaseAdmin().storage.from(STAGING_BUCKET);
+  const path = stagingPath(actor, id);
+  const [original, preview] = await Promise.all([
+    staging.createSignedUploadUrl(path),
+    staging.createSignedUploadUrl(`${path}_preview.jpg`),
+  ]);
+  if (original.error || !original.data || preview.error || !preview.data) {
+    throw new Error('画像のアップロードを開始できませんでした。');
+  }
+  return { id, signedUrl: original.data.signedUrl, previewSignedUrl: preview.data.signedUrl };
 }
 
-export async function prepareBroadcastImage(bytes: Buffer, contentType: unknown) {
-  const type = validateLineImageFile(contentType, bytes.length);
-  const png = bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-  const jpeg = bytes.subarray(0, 3).equals(Buffer.from([255, 216, 255]));
-  if (type === 'image/png' ? !png : !jpeg) {
-    throw new Error('JPEG または PNG の画像を選んでください。');
-  }
-  let preview: Buffer;
-  try {
-    preview = await sharp(bytes)
-      .timeout({ seconds: 10 })
-      .rotate()
-      .resize(1024, 1024, { fit: 'inside' })
-      .flatten({ background: 'white' })
-      .jpeg({ quality: 80 })
-      .toBuffer();
-  } catch {
-    throw new Error('画像を読み込めませんでした。');
-  }
-  if (preview.length > 1_000_000) throw new Error('画像の見本を作成できませんでした。');
-  return { type, extension: png ? 'png' : 'jpg', preview };
-}
+const JPEG_HEADER = Buffer.from([255, 216, 255]);
+const PNG_HEADER = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
 export async function finishBroadcastImageUpload(actor: string, id: unknown): Promise<BroadcastImage> {
   if (typeof id !== 'string' || id.length !== 36 || !uuidPattern.test(id)) throw new Error('画像を選び直してください。');
   const storage = getSupabaseAdmin().storage;
   const staging = storage.from(STAGING_BUCKET);
   const path = stagingPath(actor, id);
-  const { data, error } = await staging.download(path, {}, { signal: AbortSignal.timeout(15_000) });
-  if (error || !data) throw new Error('アップロードした画像を読み込めませんでした。');
+  const previewStagingPath = `${path}_preview.jpg`;
   try {
-    validateLineImageFile(data.type, data.size);
-    const bytes = Buffer.from(await data.arrayBuffer());
-    const { type, extension, preview } = await prepareBroadcastImage(bytes, data.type);
+    const options = { signal: AbortSignal.timeout(15_000) };
+    const original = await staging.download(path, {}, options);
+    if (original.error || !original.data) throw new Error('アップロードした画像を読み込めませんでした。');
+    const type = validateLineImageFile(original.data.type, original.data.size);
+    const header = type === 'image/png' ? PNG_HEADER : JPEG_HEADER;
+    if (!Buffer.from(await original.data.slice(0, header.length).arrayBuffer()).equals(header)) {
+      throw new Error('JPEG または PNG の画像を選んでください。');
+    }
+    const preview = await staging.download(previewStagingPath, {}, options);
+    if (preview.error || !preview.data) throw new Error('アップロードした画像を読み込めませんでした。');
+    if (preview.data.type !== 'image/jpeg' || preview.data.size > LINE_PREVIEW_MAX_BYTES ||
+        !Buffer.from(await preview.data.slice(0, JPEG_HEADER.length).arrayBuffer()).equals(JPEG_HEADER)) {
+      throw new Error('画像の見本を作成できませんでした。');
+    }
     const bucket = storage.from(LINE_IMAGE_BUCKET);
     const base = `broadcast/${randomUUID()}`;
-    const originalPath = `${base}.${extension}`;
+    const originalPath = `${base}.${type === 'image/png' ? 'png' : 'jpg'}`;
     const previewPath = `${base}_preview.jpg`;
     const image = {
       url: bucket.getPublicUrl(originalPath).data.publicUrl,
@@ -84,8 +79,8 @@ export async function finishBroadcastImageUpload(actor: string, id: unknown): Pr
     };
     validateBroadcastImages([image]);
     try {
-      if ((await bucket.upload(previewPath, preview, { contentType: 'image/jpeg' })).error ||
-          (await bucket.upload(originalPath, bytes, { contentType: type })).error) {
+      if ((await bucket.upload(previewPath, preview.data, { contentType: 'image/jpeg' })).error ||
+          (await bucket.upload(originalPath, original.data, { contentType: type })).error) {
         throw new Error('画像を保存できませんでした。');
       }
     } catch (cause) {
@@ -94,6 +89,6 @@ export async function finishBroadcastImageUpload(actor: string, id: unknown): Pr
     }
     return image;
   } finally {
-    await staging.remove([path]).catch(() => {});
+    await staging.remove([path, previewStagingPath]).catch(() => {});
   }
 }
