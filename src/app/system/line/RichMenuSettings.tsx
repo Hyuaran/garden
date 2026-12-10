@@ -37,7 +37,7 @@ export default function RichMenuSettings({data,busy,act}:{data:Data;busy:boolean
     <h2>メニューの担当</h2>
     <DataTable rows={data.contacts.filter(c=>Object.hasOwn(roleLabels,c.key))} rowKey={c=>c.key} searchPlaceholder="役割・名前" searchText={c=>roleLabels[c.key]+c.label} defaultSort={{id:'role',direction:'asc'}} onRowClick={c=>setRole({...c})} columns={[
       {id:'role',label:'役割',type:'text',value:c=>roleLabels[c.key]},
-      {id:'owner',label:'担当',type:'text',value:c=>c.label||'マネージャーが担当'},
+      {id:'owner',label:'担当',type:'text',value:c=>c.label||'宮永チームのリーダーが担当'},
     ]}/>
     {saved&&<ResultMessage success>登録したら［リッチメニューに反映する］を押してください。</ResultMessage>}
     <div style={{display:'flex',justifyContent:'flex-end'}}><SubmitButton style={{width:'auto'}} busy={busy} onClick={()=>act({action:'applyMenus'})}>リッチメニューに反映する</SubmitButton></div>
@@ -54,7 +54,7 @@ export default function RichMenuSettings({data,busy,act}:{data:Data;busy:boolean
       <p>{group==='guest'?'Garden に紐づいていない友だち全員に出ます（従業員以外の方・紐づけ前の従業員・退職した人）。':`このメニューの人（${people(group).length} 人）：${people(group).map(e=>e.name).join('・')||'いません'}`}</p>
     </Modal>}
     {role&&<Modal title={roleLabels[role.key]} onClose={()=>setRole(undefined)} actions={<SubmitButton busy={busy} onClick={async()=>{if(await act({action:'assignment',key:role.key,employeeId:role.employee_id||null})){setRole(undefined);setSaved(true);}}}>登録する</SubmitButton>}>
-      <FormRow label="担当"><SelectField aria-label="担当" value={role.employee_id||''} onChange={e=>setRole({...role,employee_id:e.target.value||null})}><option value="">マネージャーが担当</option>{contactRows(data.employees,data.contacts).filter(c=>c.employee_id).map(c=><option key={c.key} value={c.employee_id!}>{c.label}</option>)}</SelectField></FormRow>
+      <FormRow label="担当"><SelectField aria-label="担当" value={role.employee_id||''} onChange={e=>setRole({...role,employee_id:e.target.value||null})}><option value="">宮永チームのリーダーが担当</option>{contactRows(data.employees,data.contacts).filter(c=>c.employee_id).map(c=><option key={c.key} value={c.employee_id!}>{c.label}</option>)}</SelectField></FormRow>
     </Modal>}
   </>;
 }
