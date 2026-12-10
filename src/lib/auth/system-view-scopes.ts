@@ -15,7 +15,7 @@ export const SYSTEM_VIEW_SCOPES: SystemViewScope[] = [
   scope('shift', '確定した自分のシフト', all, 'confirmed'),
   scope('shift', 'みんなのシフト', manager, 'team'),
   scope("line", "公式LINE", ["super_admin"]),
-  ...([["tags", "人とタグ"], ["greeting", "あいさつ文"], ["broadcast", "一斉送信"], ["contacts", "連絡先"], ["richmenu", "リッチメニュー"], ["groups", "グループ"]] as const).map(([key, label]) => scope("line", label, ["super_admin"], key)),
+  ...([["tags", "人とタグ"], ["greeting", "あいさつ文"], ["broadcast", "一斉送信"], ["send-list", "送信一覧"], ["contacts", "連絡先"], ["richmenu", "リッチメニュー"], ["groups", "グループ"]] as const).map(([key, label]) => scope("line", label, ["super_admin"], key)),
   scope("notices", "新機能のお知らせ"), scope("innovera", "INNOVERA番号の同期", staff),
   scope("expense", "経費 報告"),
   scope("dev-board", "開発ボード", []),

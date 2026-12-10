@@ -15,6 +15,27 @@ beforeEach(()=>{
   localStorage.clear(); window.history.replaceState(null,'','/?tab=people');
 });
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();vi.unstubAllEnvs();});
+it('送信一覧から日時・宛先・本文を確認できる', async () => {
+  window.history.replaceState(null, '', '/?tab=send-list');
+  const fetcher = vi.fn(async () => Response.json({ updatedAt: '2026-12-10T01:12:00Z', rows: [{
+    id: 'one', sentAt: '2026-12-10T01:00:02Z', title: '提出のお願い', method: '自動',
+    kind: 'シフト提出のお知らせ', target: '営業', count: 2, sent: 1, failed: 1,
+    recipients: [{ employee_id: 'A', name: '田中', ok: true }, { employee_id: 'B', name: '佐藤', ok: false }],
+    messages: [{ type: 'text', text: '来月のシフトを提出してください。' }],
+  }] }));
+  vi.stubGlobal('fetch', fetcher);
+  render(<InitialUrlView search="?tab=send-list"><LineManager /></InitialUrlView>);
+  expect(screen.getByRole('tab', { name: '一斉送信' }).nextElementSibling).toBe(screen.getByRole('tab', { name: '送信一覧' }));
+  expect(screen.getByRole('button', { name: '種類' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '送り方' })).toBeInTheDocument();
+  fireEvent.click(await screen.findByText('提出のお願い'));
+  const dialog = within(screen.getByRole('dialog', { name: '提出のお願い' }));
+  expect(dialog.getByText('2026/12/10 10:00:02')).toBeInTheDocument();
+  expect(dialog.getByText('営業')).toBeInTheDocument();
+  expect(dialog.getByText('（失敗）佐藤').nextElementSibling).toBe(dialog.getByText('田中'));
+  expect(dialog.getByText('来月のシフトを提出してください。')).toBeInTheDocument();
+  expect(fetcher).toHaveBeenCalledWith('/api/system/line/send-list', { cache: 'no-store' });
+});
 it('テキストと画像を追加・並べ替え・削除でき、送信確認にも同じ順が出る', async () => {
   const image = { url: 'https://storage.example/photo.png', previewUrl: 'https://storage.example/preview.jpg' };
   const secondImage = { url: 'https://storage.example/photo2.png', previewUrl: 'https://storage.example/preview2.jpg' };
@@ -296,9 +317,10 @@ it('鉛筆は定型文の変更を開き、入力した名前を保存する',as
 it('許可のないタブを隠し、URLで指定されても許可されたタブを開く',async()=>{
  window.history.replaceState(null,'','/?tab=broadcast');
  vi.stubGlobal('fetch',vi.fn().mockResolvedValue({ok:true,json:async()=>data}));
- render(<SystemViewProvider value={{pageKey:'system-line',admin:false,canAdd:false,tabs:['tags','greeting','broadcast','contacts','richmenu','groups'].map(key=>({key,label:key,allowed:key==='greeting',canAdd:false}))}}><InitialUrlView search={window.location.search}><LineManager/></InitialUrlView></SystemViewProvider>);
+ render(<SystemViewProvider value={{pageKey:'system-line',admin:false,canAdd:false,tabs:['tags','greeting','broadcast','send-list','contacts','richmenu','groups'].map(key=>({key,label:key,allowed:key==='greeting',canAdd:false}))}}><InitialUrlView search={window.location.search}><LineManager/></InitialUrlView></SystemViewProvider>);
  await screen.findByText('こんにちは よろしくお願いします');
  expect(screen.queryByRole('tab',{name:'一斉送信'})).toBeNull();
+ expect(screen.queryByRole('tab',{name:'送信一覧'})).toBeNull();
  expect(screen.queryByRole('button',{name:'雇用契約書のお知らせ'})).toBeNull();
 });
 

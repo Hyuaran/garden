@@ -25,11 +25,12 @@ const filterKeys = <T,>(column: DataColumn<T>, row: T): string[] => {
   const value = column.filterValue?.(row) ?? String(column.value(row));
   return Array.isArray(value) ? [...new Set(value.length ? value : [""])] : [value];
 };
-export default function DataTable<T>({ rows, columns, rowKey, searchText, summary, toolbar, defaultSort, defaultFilters = {}, pageSize = 100, searchable = true, searchPlaceholder = "キーワード", onRowClick, onRowsChange, rowClickable, emptyText, loading = false, footer, groupBy, remote, selectedKey }: {
+export default function DataTable<T>({ rows, columns, rowKey, searchText, summary, toolbar, toolbarFilters = [], defaultSort, defaultFilters = {}, pageSize = 100, searchable = true, searchPlaceholder = "キーワード", onRowClick, onRowsChange, rowClickable, emptyText, loading = false, footer, groupBy, remote, selectedKey }: {
   remote?: RemoteTable; selectedKey?: string;
   groupBy?: (row:T)=>string; footer?: ReactNode;
   rows: T[]; columns: DataColumn<T>[]; rowKey: (row: T) => string;
   searchText?: (row: T) => string; summary?: (rows: T[]) => ReactNode; toolbar?: ReactNode;
+  toolbarFilters?: string[];
   defaultSort: Sort; defaultFilters?: Record<string, string[]>; pageSize?: number; searchable?: boolean; searchPlaceholder?: string;
   onRowClick?: (row: T) => void; rowClickable?: (row: T) => boolean;
   onRowsChange?: (rows: T[]) => void;
@@ -136,18 +137,24 @@ export default function DataTable<T>({ rows, columns, rowKey, searchText, summar
     changeView({ filters: next }); close(true);
   };
   const searchControl = <div className={`${styles.search} ${searchTarget ? styles.headerSearch : styles.searchBox}`}>{!searchTarget && <small>検索</small>}<div className={styles.searchRow}><label className={styles.searchLabel}><span className={styles.searchField}><svg className={styles.searchIcon} viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg><input className={styles.searchInput} id={searchId} type="search" aria-label={searchTarget ? "この画面の中を検索" : "検索"} placeholder={searchPlaceholder} value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} /></span></label><button type="button" className={styles.clear} disabled={(serverSide && loading) || (!search && !Object.keys(activeFilters).length)} aria-label="絞り込みをすべて解除" title="絞り込みをすべて解除" onClick={() => { setSearch(""); changeView({ search: "", filters: {} }); close(); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5Z" /><path d="m16 15 5 5M21 15l-5 5" /></svg></button></div></div>;
+  const filterControl = (column: DataColumn<T>) => column.filterOptions && (
+    <BoxSelect key={column.id} label={column.label} options={column.filterOptions} value={activeFilters[column.id] ?? []}
+      disabled={serverSide && loading} compact allowEmpty onChange={values => {
+        const next = { ...activeFilters };
+        if (values.length) next[column.id] = values;
+        else delete next[column.id];
+        changeView({ filters: next });
+      }} />
+  );
   return <div ref={rootRef} data-table-search-id={searchId} data-remote={serverSide || undefined} className={styles.root}>
     {searchable && searchHost && createPortal(searchControl, searchHost)}
     <div className={styles.topRow}>{summary && <div className={styles.summary}>{summary(filtered)}</div>}
-    <div className={[styles.toolbar, styles.controls].join(" ")}>{toolbar}{searchable && <div ref={localSearch} className={styles.localSearch} data-local-table-search="">{!searchHost && searchControl}</div>}</div></div>
+    <div className={[styles.toolbar, styles.controls].join(" ")}>{toolbar}{toolbarFilters.map(id => {
+      const column = columns.find(item => item.id === id);
+      return column && filterControl(column);
+    })}{searchable && <div ref={localSearch} className={styles.localSearch} data-local-table-search="">{!searchHost && searchControl}</div>}</div></div>
     <div className={styles.tableWrap} aria-busy={loading}><StickyTable><thead><tr>{columns.map(column => <th key={column.id} aria-sort={activeSort.id === column.id ? activeSort.direction === "asc" ? "ascending" : "descending" : "none"}>{column.filterOptions ? (
-      <BoxSelect label={column.label} options={column.filterOptions} value={activeFilters[column.id] ?? []}
-        disabled={serverSide && loading} compact allowEmpty onChange={values => {
-          const next = { ...activeFilters };
-          if (values.length) next[column.id] = values;
-          else delete next[column.id];
-          changeView({ filters: next });
-        }} />
+      toolbarFilters.includes(column.id) ? column.label : filterControl(column)
     ) : <button type="button" disabled={serverSide && loading} aria-label={`${column.label}の並べ替え・絞り込み`} aria-haspopup="dialog" aria-expanded={menu === column.id} onClick={event => {
       if (menu === column.id) { close(); return; }
       trigger.current = event.currentTarget;

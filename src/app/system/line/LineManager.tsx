@@ -24,6 +24,8 @@ import HeaderViewToggle from '../_components/HeaderViewToggle';
 import RichMenuSettings from './RichMenuSettings';
 import ContactSettings from './ContactSettings';
 import GroupSettings from './GroupSettings';
+import SendList from './SendList';
+import type { SendListRow } from '@/lib/line/send-list';
 import { type Contact, type MenuGroup } from '@/lib/line/richmenu';
 import type { BroadcastTemplate } from '@/lib/line/broadcast-template';
 import { useSystemView, SystemViewButton } from '../_components/ViewPermissionButton/SystemViewContext';
@@ -34,6 +36,7 @@ type Preview={people:Employee[];remaining:number|null;id:string;expires:number;s
 const emptyGreeting: Greeting={id:'',employment_tag_id:null,business_tag_id:null,body:'',enabled:true};
 const DONE_MESSAGES:Record<string,string>={templateSave:'定型文を保存しました。',templateDelete:'定型文を削除しました。',test:'自分のLINEに送信しました。',applyMenus:'リッチメニューを反映しました。',deleteTag:'タグを削除しました。'};
 const doneMessage=(action?:string)=>DONE_MESSAGES[action??'']??'保存しました。';
+const lineTabs = [['people','人とタグ'],['greeting','あいさつ文'],['broadcast','一斉送信'],['send-list','送信一覧'],['contacts','連絡先'],['richmenu','リッチメニュー'],['groups','グループ']];
 
 export default function LineManager() {
   const { allowedTab } = useSystemView();
@@ -45,29 +48,51 @@ export default function LineManager() {
   const [deleteTemplate,setDeleteTemplate]=useState(false);
   const [viewMode,setViewMode,viewReady]=useStoredView<'list'|'grid'>('garden.line.greeting.viewMode','list', raw=>raw==='grid'?'grid':'list', value=>value);
   const [loading,setLoading]=useState(true);
-  const [data,setData]=useState<Data>(); const [tab,setTab]=useUrlTab<string>('people', key=>['people','greeting','broadcast','richmenu','contacts','groups'].includes(key)); const [recipientTags,setRecipientTags]=useState<string[]>([]);
+  const [data,setData]=useState<Data>(); const [tab,setTab]=useUrlTab<string>('people', key=>lineTabs.some(([id])=>id===key)); const [recipientTags,setRecipientTags]=useState<string[]>([]);
+  const activeTab=allowed(tab)?tab:lineTabs.find(([id])=>allowed(id))?.[0] ?? '';
+  const isSendList = activeTab === 'send-list';
+  const [sendList, setSendList] = useState<{ rows: SendListRow[]; updatedAt: string }>();
+  const [sendListLoading, setSendListLoading] = useState(false);
   const [message,setMessage]=useState(''); const [busy,setBusy]=useState(false); const [edit,setEdit]=useState<Greeting>();
   const [person,setPerson]=useState<Employee>(); const [tagEdit,setTagEdit]=useState<{id?:string;kind:'free'|'business';name:string}>(); const [testId,setTestId]=useState<string>();
   const [title,setTitle]=useState(''); const [preview,setPreview]=useState<Preview>(); const [sentView,setSentView]=useState<History>(); const [messageOk,setMessageOk]=useState(false); const [sendState,setSendState]=useState<LineSendState|null>(null);
   function showError(text: string) { setMessage(text); setMessageOk(false); }
   const load=useCallback(async()=>{setLoading(true);try{const r=await fetch('/api/system/line/manage',{cache:'no-store'}); const d=await r.json();if(!r.ok)throw new Error(d.error||'一覧を開けませんでした。');setData(d);}finally{setLoading(false);}},[]);
-  useEffect(()=>{load().catch(e=>setMessage(e.message));},[load]);
+  const loadSendList = useCallback(async () => {
+    setSendListLoading(true);
+    setMessage('');
+    setMessageOk(false);
+    try {
+      const response = await fetch('/api/system/line/send-list', { cache: 'no-store' });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      setSendList(result);
+    } catch {
+      setMessage('送信一覧を取得できませんでした。');
+    } finally {
+      setSendListLoading(false);
+    }
+  }, []);
+  useEffect(()=>{
+    if (isSendList) void loadSendList();
+    else void load().catch(e=>setMessage(e.message));
+  },[isSendList,load,loadSendList]);
   // 成功の知らせは 4 秒で消す（画面の上に浮かべるので、出ても消えても部品は動かない）
   useEffect(()=>{if(!message||!messageOk)return;const t=window.setTimeout(()=>setMessage(''),4000);return()=>window.clearTimeout(t);},[message,messageOk]);
   async function act(payload:object,refresh=true) {setBusy(true);setMessage('');setMessageOk(false);try {const r=await fetch('/api/system/line/manage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const result=await r.json();if(!r.ok)throw new Error(result.error);if(refresh)await load();// 人数の確認だけでは帯を出さない（送ったように見えるため）
 if((payload as {action?:string}).action!=='preview'&&!((payload as {action?:string}).action==='send'&&!result.failed)){setMessage(result.failed?`${result.sent}人に送信しました。${result.failed}人への送信に失敗しました。`:(payload as {action?:string}).action==='send'?`${result.sent??''}人に送信しました。`:doneMessage((payload as {action?:string}).action));setMessageOk(!result.failed);}return result;}catch(e){setMessage(e instanceof Error?e.message:'処理に失敗しました。');return null;}finally{setBusy(false);}}
   function changeTab(value:string){setTab(value);setRecipientTags([]);setPreview(undefined);const url=new URL(location.href);url.searchParams.set('tab',value);history.replaceState(null,'',url);}
-  const activeTab=allowed(tab)?tab:['people','greeting','broadcast','contacts','richmenu','groups'].find(allowed) || '';
   const own=(e:Employee)=>data?.members.filter(m=>m.employee_id===e.employee_id).map(m=>m.tag_id)||[];
   const names=(e:Employee,kind:string)=>data?.tags.filter(t=>t.kind===kind&&own(e).includes(t.id)).map(t=>t.name).join('・')||'—';
   const options=(kind:string)=>data?.tags.filter(t=>t.kind===kind).map(t=>({value:t.id,label:t.name}))||[];
   const filters=data&&<div style={{display:'flex',flexWrap:'wrap',gap:12}}>{Object.entries(kindLabels).map(([kind,label])=><BoxSelect key={kind} label={label} value={recipientTags.filter(id=>data.tags.some(t=>t.id===id&&t.kind===kind))} options={[{value:'',label:'指定なし'},...options(kind)]} onChange={ids=>{setRecipientTags([...recipientTags.filter(id=>!data.tags.some(t=>t.id===id&&t.kind===kind)),...ids.filter(Boolean)]);setPreview(undefined);}} />)}</div>;
   const columns:DataColumn<Employee>[]=[{id:'name',label:'氏名',type:'text',value:e=>e.name},{id:'number',label:'社員番号',type:'text',align:'fixed',value:e=>e.employee_number},{id:'line',label:'LINEの紐づき',type:'text',align:'mark',value:e=>e.line_user_id&&e.line_link_source!=='unfollowed'?'済':'未'},...Object.entries(kindLabels).map(([kind,label]):DataColumn<Employee>=>({id:kind,label,type:'text',value:e=>names(e,kind),filterValue:e=>{const values=data?.tags.filter(t=>t.kind===kind&&own(e).includes(t.id)).map(t=>t.name)||[];return values.length?values:['—'];}}))];
-  return <main className={formStyles.pageShell} style={{visibility:viewReady?"visible":"hidden"}}><header data-page-search-heading className={pageSearchStyles.heading}><SystemBreadcrumb items={[{label:'公式 LINE'}]}/><div className="garden-help-heading"><h1 style={{fontSize:30}}>公式 LINE</h1><HelpButton /></div></header><UpdatedStampRow><UpdatedStamp label="LINE" date={data?.updatedAt} onRefresh={()=>load().catch(e=>setMessage(e.message))} refreshLabel="一覧を更新" busy={busy}/></UpdatedStampRow>
+  return <main className={formStyles.pageShell} style={{visibility:viewReady?"visible":"hidden"}}><header data-page-search-heading className={pageSearchStyles.heading}><SystemBreadcrumb items={[{label:'公式 LINE'}]}/><div className="garden-help-heading"><h1 style={{fontSize:30}}>公式 LINE</h1><HelpButton /></div></header><UpdatedStampRow><UpdatedStamp label="LINE" date={isSendList?sendList?.updatedAt:data?.updatedAt} onRefresh={isSendList?loadSendList:()=>load().catch(e=>setMessage(e.message))} refreshLabel="一覧を更新" busy={busy||sendListLoading}/></UpdatedStampRow>
     <HeaderViewToggle><span style={{visibility:viewReady?"visible":"hidden"}}><button type="button" disabled={activeTab!=='greeting'} aria-label={viewMode==='list'?'カード表示にする':'一覧表示にする'} title={activeTab==='greeting'?(viewMode==='list'?'カード表示にする':'一覧表示にする'):'このタブは表示の切り替えがありません'} onClick={()=>{const next=viewMode==='list'?'grid':'list';setViewMode(next);try{localStorage.setItem('garden.line.greeting.viewMode',next);}catch{}}}><svg viewBox="0 0 24 24" aria-hidden="true">{viewMode==='list'?<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>:<path d="M4 6h2M9 6h11M4 12h2M9 12h11M4 18h2M9 18h11"/>}</svg></button></span></HeaderViewToggle>
-    <SystemTabs actions={<SystemViewButton tabKey={activeTab==='people'?'tags':activeTab}/>}>{[['people','人とタグ'],['greeting','あいさつ文'],['broadcast','一斉送信'],['contacts','連絡先'],['richmenu','リッチメニュー'],['groups','グループ']].filter(([id])=>allowed(id)).map(([id,label])=><button key={id} role="tab" aria-selected={activeTab===id} onClick={()=>changeTab(id)}>{label}</button>)}</SystemTabs>
+    <SystemTabs actions={<SystemViewButton tabKey={activeTab==='people'?'tags':activeTab}/>}>{lineTabs.filter(([id])=>allowed(id)).map(([id,label])=><button key={id} role="tab" aria-selected={activeTab===id} onClick={()=>changeTab(id)}>{label}</button>)}</SystemTabs>
     {activeTab==='groups'&&<GroupSettings/>}
-    {message&&!templateEdit&&!edit&&<div role="alert" style={{position:'fixed',left:'50%',top:16,transform:'translateX(-50%)',zIndex:900,width:'min(92vw,640px)',display:'flex',alignItems:'center',gap:8,boxShadow:'0 8px 24px rgba(0,0,0,.25)',borderRadius:12}}><div style={{flex:1}}><ResultMessage success={messageOk}>{message}</ResultMessage></div>{!messageOk&&<button type="button" aria-label="知らせを閉じる" onClick={()=>setMessage('')} style={{border:0,background:'transparent',color:'inherit',fontSize:20,cursor:'pointer',padding:'0 8px'}}>×</button>}</div>}{!data&&<p>読み込み中...</p>}
+    {isSendList&&<SendList rows={sendList?.rows??[]} loading={sendListLoading}/>}
+    {message&&!templateEdit&&!edit&&<div role="alert" style={{position:'fixed',left:'50%',top:16,transform:'translateX(-50%)',zIndex:900,width:'min(92vw,640px)',display:'flex',alignItems:'center',gap:8,boxShadow:'0 8px 24px rgba(0,0,0,.25)',borderRadius:12}}><div style={{flex:1}}><ResultMessage success={messageOk}>{message}</ResultMessage></div>{!messageOk&&<button type="button" aria-label="知らせを閉じる" onClick={()=>setMessage('')} style={{border:0,background:'transparent',color:'inherit',fontSize:20,cursor:'pointer',padding:'0 8px'}}>×</button>}</div>}{!isSendList&&!data&&<p>読み込み中...</p>}
     {activeTab==='people'&&<><DataTable loading={loading} searchPlaceholder="氏名・社員番号" searchText={e=>e.name+e.employee_number} defaultSort={{id:"number",direction:"asc"}} rows={(data?.employees??[]).filter(e=>statusOf(e)!=='退職')} columns={columns} rowKey={e=>e.employee_id} onRowClick={e=>setPerson(e)}/><FormRow label="タグの管理"><button onClick={()=>setTagEdit({kind:'free',name:''})}>自由タグを作る</button>{(data?.tags??[]).filter(t=>t.kind==='free').map(t=><p key={t.id}>{t.name} <RowActionButton kind="edit" onClick={()=>setTagEdit({id:t.id,kind:'free',name:t.name})} /> <RowActionButton kind="delete" disabled={busy} onClick={()=>act({action:'deleteTag',id:t.id})} /></p>)}</FormRow></>}
     {data&&activeTab==='greeting'&&<><ActionRow><ActionButton onClick={()=>setEdit({...emptyGreeting})}>文を追加する</ActionButton></ActionRow>{viewMode==='list'?<DataTable loading={loading} rows={data.greetings} rowKey={g=>g.id} searchPlaceholder="あいさつ文" searchText={g=>g.body} defaultSort={{id:'employment',direction:'asc'}} onRowClick={g=>setEdit({...g})} columns={[
       {id:'employment',label:'雇用形態',type:'text',value:g=>data.tags.find(t=>t.id===g.employment_tag_id)?.name||'共通'},
