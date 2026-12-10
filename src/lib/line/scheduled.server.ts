@@ -3,6 +3,7 @@ import { checked, loadLineData } from './tags.server';
 import { recipients } from './tags';
 import { sendBroadcastRecipients } from './broadcast-recipients.server';
 import { validateBroadcastImages } from './broadcast-images.server';
+import { validateTextPosition } from './broadcast-images';
 import { broadcastMessages, getLineStaffQuota } from './staff-client';
 import { sendGardenNotice } from '@/lib/relay/monitor.server';
 import { validateScheduledAt, type ScheduledBroadcast } from './scheduled';
@@ -34,6 +35,7 @@ type ScheduleInput = {
   body?: unknown;
   tagIds?: unknown;
   images?: unknown;
+  text_position?: unknown;
   scheduledAt?: unknown;
 };
 
@@ -57,13 +59,15 @@ export async function manageSchedule(input: ScheduleInput, actor: string) {
     throw new Error('題名・文・タグを確認してください。');
   }
   const images = validateBroadcastImages(input.images);
+  const textPosition = validateTextPosition(input.text_position, images.length);
   const tags = checked(await db.from('system_line_tag').select('id')).data ?? [];
   if (input.tagIds.some(id => !tags.some(tag => tag.id === id))) {
     throw new Error('タグを選び直してください。');
   }
   const row = {
     title: input.title, body: input.body, tag_ids: input.tagIds,
-    ...(input.images !== undefined || input.action === 'schedule' ? { images } : {}),
+    ...(input.images !== undefined || input.action === 'schedule' ? { images, text_position: textPosition }
+      : input.text_position !== undefined ? { text_position: textPosition } : {}),
     scheduled_at: scheduledAt, schedule_status: 'scheduled', schedule_error: null,
     updated_by: actor, updated_at: now,
   };
@@ -108,7 +112,7 @@ export async function runScheduledBroadcasts(now = new Date()) {
     if (!row) continue;
     processed++;
     try {
-      const messages = broadcastMessages(row.body, validateBroadcastImages(row.images));
+      const messages = broadcastMessages(row.body, validateBroadcastImages(row.images), row.text_position);
       const data = await loadLineData();
       const people = recipients(data.employees, row.tag_ids, data.tags, data.members);
       const ids = [...new Set(people.map(person => person.line_user_id!))];

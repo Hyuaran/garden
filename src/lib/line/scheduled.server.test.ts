@@ -111,7 +111,7 @@ it.each(['scheduleUpdate', 'scheduleCancel'])('送信中の予約は変更・取
   expect(rows[0].schedule_status).toBe('sending');
 });
 
-it('stores attached images on create and update, then sends them from cron', async () => {
+it('予約と変更で画像と文章の位置を保存し、cronで保存した順に送る', async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-11-04T00:00:00Z'));
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://example.supabase.co');
@@ -119,15 +119,18 @@ it('stores attached images on create and update, then sends them from cron', asy
   const image = { url: base + '.png', previewUrl: base + '_preview.jpg' };
   rows = [];
   const draft = { title: 'title', body: 'body', tagIds: [], scheduledAt: '2026-11-05T09:00:00+09:00' };
-  await manageSchedule({ action: 'schedule', ...draft, images: [image] }, 'actor');
-  expect(rows[0].images).toEqual([image]);
+  await manageSchedule({ action: 'schedule', ...draft, images: [image], text_position: 1 }, 'actor');
+  expect(rows[0]).toMatchObject({ images: [image], text_position: 1 });
   const updated = { ...image, url: base + '.jpg' };
-  await manageSchedule({ action: 'scheduleUpdate', id: 'inserted', ...draft, images: [updated] }, 'actor');
-  expect(rows[0].images).toEqual([updated]);
+  await manageSchedule({ action: 'scheduleUpdate', id: 'inserted', ...draft, images: [updated, image], text_position: 1 }, 'actor');
+  expect(rows[0]).toMatchObject({ images: [updated, image], text_position: 1 });
+  await expect(manageSchedule({ action: 'scheduleUpdate', id: 'inserted', ...draft, images: [updated], text_position: 2 }, 'actor'))
+    .rejects.toThrow('送る順を確認してください。');
   await runScheduledBroadcasts(new Date('2026-11-05T01:00:00Z'));
   expect(mocks.push).toHaveBeenCalledWith(['Unew'], [
-    { type: 'text', text: 'body' },
     { type: 'image', originalContentUrl: updated.url, previewImageUrl: updated.previewUrl },
+    { type: 'text', text: 'body' },
+    { type: 'image', originalContentUrl: image.url, previewImageUrl: image.previewUrl },
   ]);
 });
 

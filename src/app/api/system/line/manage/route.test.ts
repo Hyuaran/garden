@@ -6,7 +6,7 @@ vi.mock('@/lib/line/tags.server',()=>({requireLineAdmin:mocks.admin,loadLineData
 vi.mock('@/lib/supabase/admin',()=>({getSupabaseAdmin:mocks.db}));
 vi.mock('@/lib/line/staff-client',()=>({getLineStaffQuota:mocks.quota,pushLineStaff:mocks.push,pushLineStaffMessages:mocks.push,broadcastMessages:vi.fn((text:string)=>[{type:'text',text}])}));
 import { GET,POST } from './route';
-it('rejects a valid image URL substituted after preview', async () => {
+it.each(['image', 'order'])('rejects a valid %s substituted after preview', async field => {
   const origin = 'https://example.supabase.co';
   const image = (last: number) => {
     const base = origin + '/storage/v1/object/public/line-images/broadcast/00000000-0000-4000-8000-00000000000' + last;
@@ -23,13 +23,15 @@ it('rejects a valid image URL substituted after preview', async () => {
       update: vi.fn(),
     };
     mocks.db.mockReturnValue({ from: () => query });
-    const draft = { title: 'title', body: 'body', tagIds: [], images: [image(1)] };
+    const draft = { title: 'title', body: 'body', tagIds: [], images: [image(1)], text_position: 1 };
     const preview = await POST(request({ action: 'preview', ...draft }));
     expect(preview.status).toBe(200);
-    expect(query.insert).toHaveBeenCalledWith(expect.objectContaining({ images: draft.images }));
+    expect(query.insert).toHaveBeenCalledWith(expect.objectContaining({ images: draft.images, text_position: 1 }));
     const { id, expires, signature } = await preview.json();
-    const send = await POST(request({ ...draft, action: 'send', id, expires, signature, images: [image(2)] }));
+    const change = field === 'image' ? { images: [image(2)] } : { text_position: 0 };
+    const send = await POST(request({ ...draft, action: 'send', id, expires, signature, ...change }));
     expect(send.status).toBe(400);
+    expect(await send.json()).toEqual({ error: '送る人をもう一度確認してください。' });
     expect(query.update).not.toHaveBeenCalled();
     expect(mocks.push).not.toHaveBeenCalled();
   } finally {
@@ -68,7 +70,7 @@ it('確認した人に500人ずつ送り、同じ確認からは二度送らな�
  mocks.push.mockResolvedValueOnce(undefined).mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('failure'));
  let claimed=false; const updates:object[]=[];
  mocks.db.mockReturnValue({from:()=>({update:(row:object)=>{updates.push(row);const query={eq:()=>query,is:()=>query,select:async()=>{const data=claimed?[]:[{id:'draft'}];claimed=true;return {data,error:null};},then:(resolve:(r:object)=>void)=>resolve({data:null,error:null})};return query;}})});
- const expires=Date.now()+60000;const content=JSON.stringify({ids:employees.map(e=>e.line_user_id).sort(),title:'題',body:'文',tagIds:[],actor:'admin',images:[]});
+ const expires=Date.now()+60000;const content=JSON.stringify({ids:employees.map(e=>e.line_user_id).sort(),title:'題',body:'文',tagIds:[],actor:'admin',images:[],text_position:0});
  const signature=createHmac('sha256','test-secret').update(content+'draft'+expires).digest('hex');
  const body={action:'send',title:'題',body:'文',tagIds:[],id:'draft',expires,signature};
  expect((await POST(request(body))).status).toBe(200);

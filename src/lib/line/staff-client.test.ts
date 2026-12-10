@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { getLineStaffProfile, getLineStaffQuota, pushLineStaff, replyLineStaff } from "./staff-client";
+import { broadcastMessages, getLineStaffProfile, getLineStaffQuota, pushLineStaff, replyLineStaff } from "./staff-client";
 
 describe("line staff client", () => {
   it('同じ返信に最大5つの吹き出しをまとめる', async () => {
@@ -44,3 +44,20 @@ describe("line staff client", () => {
     await expect(pushLineStaff(["U1"], "本文", { fetchImpl, token: "staff-token" })).rejects.toThrow("line_staff:http 429");
   });
 });
+it.each([0, 1, 2])('文章を指定した位置 %i に差し込む', position => {
+  const images = [
+    { url: 'https://example.test/1.png', previewUrl: 'https://example.test/preview1.jpg' },
+    { url: 'https://example.test/2.png', previewUrl: 'https://example.test/preview2.jpg' },
+  ];
+  const messages = broadcastMessages('本文', images, position);
+  expect(messages[position]).toEqual({ type: 'text', text: '本文' });
+  expect(messages.filter(message => message.type === 'image')).toEqual(images.map(({ url, previewUrl }) => ({
+    type: 'image', originalContentUrl: url, previewImageUrl: previewUrl,
+  })));
+  expect(messages).toHaveLength(3);
+});
+
+it.each([-1, 1, 0.5])('画像なしで範囲外の位置 %s を拒否する', position => {
+  expect(() => broadcastMessages('本文', [], position)).toThrow('送る順を確認してください。');
+});
+

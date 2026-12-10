@@ -1,4 +1,4 @@
-import type { BroadcastImage } from './broadcast-images';
+import { validateTextPosition, type BroadcastImage } from './broadcast-images';
 
 const LINE_STAFF_API_BASE = "https://api.line.me/v2/bot";
 
@@ -47,10 +47,13 @@ export async function pushLineStaff(userIds: string[], text: string, options?: L
 type LineStaffMessage = { type: 'text'; text: string } |
   { type: 'image'; originalContentUrl: string; previewImageUrl: string };
 
-export function broadcastMessages(text: string, images: BroadcastImage[] = []): LineStaffMessage[] {
-  return [{ type: 'text', text }, ...images.map(({ url, previewUrl }) => ({
-    type: 'image' as const, originalContentUrl: url, previewImageUrl: previewUrl,
-  }))];
+export function broadcastMessages(text: string, images: BroadcastImage[] = [], textPosition = 0): LineStaffMessage[] {
+  const position = validateTextPosition(textPosition, images.length);
+  const messages: LineStaffMessage[] = images.map(({ url, previewUrl }) => ({
+    type: 'image', originalContentUrl: url, previewImageUrl: previewUrl,
+  }));
+  messages.splice(position, 0, { type: 'text', text });
+  return messages;
 }
 
 export async function pushLineStaffMessages(userIds: string[], messages: LineStaffMessage[], options?: LineStaffOptions) {

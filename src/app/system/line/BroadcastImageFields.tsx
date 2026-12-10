@@ -1,24 +1,31 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { LINE_IMAGE_LIMIT, LINE_IMAGE_TYPES, LINE_PREVIEW_MAX_BYTES, validateLineImageFile, type BroadcastImage } from '@/lib/line/broadcast-images';
-import { ActionButton, ActionRow, FormRow, ResultMessage } from '../forms/_components/form-kit';
+import { LINE_IMAGE_LIMIT, LINE_IMAGE_TYPES, LINE_PREVIEW_MAX_BYTES, validateLineImageFile, type BroadcastImage, type BroadcastOrder } from '@/lib/line/broadcast-images';
+import { ActionButton, ActionRow, FixedValue, FormRow, ResultMessage } from '../forms/_components/form-kit';
 import spinnerStyles from '../_components/UpdatedStamp/updated-stamp.module.css';
 
-export function BroadcastImagePreviews({ images, onRemove }: {
+function orderedItems(images: BroadcastImage[], textPosition: number) {
+  const items = [...images] as (BroadcastImage | null)[];
+  items.splice(textPosition, 0, null);
+  return items;
+}
+
+function Thumbnail({ image, number }: { image: BroadcastImage; number: number }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={image.previewUrl} alt={`画像 ${number}`} width={72} height={72} style={{ objectFit: 'contain' }} />;
+}
+
+export function BroadcastContent({ body, images = [], text_position = 0 }: {
+  body: string;
   images?: BroadcastImage[];
-  onRemove?: (index: number) => void;
+  text_position?: number;
 }) {
-  if (!images?.length) return null;
-  return <ActionRow>{images.map((image, index) =>
-    <div key={index} style={{ position: 'relative' }}>
-      {/* The Storage thumbnail is already resized for display. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={image.previewUrl} alt={`画像 ${index + 1}`} width={72} height={72} style={{ objectFit: 'contain' }} />
-      {onRemove && <ActionButton aria-label={`画像 ${index + 1} を外す`} onClick={() => onRemove(index)}
-        style={{ position: 'absolute', top: 0, right: 0, minHeight: 0, padding: '0 5px' }}>×</ActionButton>}
-    </div>
-  )}</ActionRow>;
+  return <FormRow label="送信内容">
+    {orderedItems(images, text_position).map((image, index) => image
+      ? <div key={index}><Thumbnail image={image} number={index < text_position ? index + 1 : index} /></div>
+      : <FixedValue key="text"><span style={{ whiteSpace: 'pre-wrap' }}>{body}</span></FixedValue>)}
+  </FormRow>;
 }
 
 async function uploadAction<T>(payload: object): Promise<T> {
@@ -66,16 +73,33 @@ async function uploadToStaging(url: string, image: Blob) {
   if (!response.ok) throw new Error('画像をアップロードできませんでした。');
 }
 
-export function BroadcastImageFields({ images, disabled, uploading, onUploading, onChange }: {
-  images: BroadcastImage[];
+export function BroadcastImageFields({ body, images, text_position, disabled, uploading, onUploading, onChange }: BroadcastOrder & {
+  body: string;
   disabled: boolean;
   uploading: boolean;
   onUploading: (uploading: boolean) => void;
-  onChange: (images: BroadcastImage[]) => void;
+  onChange: (order: BroadcastOrder) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
   const locked = disabled || uploading;
+  const items = orderedItems(images, text_position);
+  const characters = Array.from(body.trim().replace(/\s+/g, ' '));
+  const snippet = characters.slice(0, 30).join('') + (characters.length > 30 ? '…' : '');
+
+  function changeOrder(next: (BroadcastImage | null)[]) {
+    onChange({
+      images: next.filter(image => image !== null),
+      text_position: next.indexOf(null),
+    });
+  }
+
+  function move(from: number, to: number) {
+    const next = [...items];
+    const [item] = next.splice(from, 1);
+    next.splice(to, 0, item);
+    changeOrder(next);
+  }
 
   async function upload(files: File[]) {
     if (!files.length || locked) return;
@@ -101,7 +125,7 @@ export function BroadcastImageFields({ images, disabled, uploading, onUploading,
         await uploadToStaging(signedUrl, file);
         await uploadToStaging(previewSignedUrl, preview);
         next.push(await uploadAction<BroadcastImage>({ action: 'imageUploadFinish', id }));
-        onChange([...next]);
+        onChange({ images: [...next], text_position });
       }
     } catch (cause) {
       setError(cause instanceof Error && cause.name === 'Error' ? cause.message : '画像をアップロードできませんでした。');
@@ -110,7 +134,7 @@ export function BroadcastImageFields({ images, disabled, uploading, onUploading,
     }
   }
 
-  return <FormRow label="画像">
+  return <><FormRow label="画像">
     <input ref={input} type="file" aria-label="画像ファイル" hidden multiple accept={LINE_IMAGE_TYPES.join(',')}
       disabled={locked || images.length >= LINE_IMAGE_LIMIT} onChange={event => {
         const files = Array.from(event.currentTarget.files ?? []);
@@ -128,9 +152,25 @@ export function BroadcastImageFields({ images, disabled, uploading, onUploading,
       </span>}
     </ActionRow>
     {error && <ResultMessage>{error}</ResultMessage>}
-    <BroadcastImagePreviews images={images} onRemove={locked ? undefined : index => {
-      setError('');
-      onChange(images.filter((_, current) => current !== index));
-    }} />
-  </FormRow>;
+  </FormRow>
+    {images.length > 0 && <FormRow label="送る順">
+      <ol aria-label="送る順">
+        {items.map((image, index) => {
+          const number = index < text_position ? index + 1 : index;
+          return <li key={image ? image.url : 'text'}>
+            <ActionRow>
+              <span>{image ? '画像' : '文章'}</span>
+              {image ? <><Thumbnail image={image} number={number} /><span>画像 {number}</span></> : <span>{snippet}</span>}
+              <ActionButton aria-label="上へ移動" disabled={locked || index === 0} onClick={() => move(index, index - 1)}>↑</ActionButton>
+              <ActionButton aria-label="下へ移動" disabled={locked || index === items.length - 1} onClick={() => move(index, index + 1)}>↓</ActionButton>
+              {image && <ActionButton aria-label="外す" disabled={locked} onClick={() => {
+                setError('');
+                changeOrder(items.filter((_, current) => current !== index));
+              }}>×</ActionButton>}
+            </ActionRow>
+          </li>;
+        })}
+      </ol>
+    </FormRow>}
+  </>;
 }

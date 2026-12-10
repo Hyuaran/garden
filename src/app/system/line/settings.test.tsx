@@ -15,8 +15,9 @@ beforeEach(()=>{
   localStorage.clear(); window.history.replaceState(null,'','/?tab=people');
 });
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();vi.unstubAllEnvs();});
-it('画像を選ぶと送信を一時停止し、確認に見本を出してから外せる', async () => {
+it('画像を追加・並べ替え・削除でき、送信確認にも同じ順が出る', async () => {
   const image = { url: 'https://storage.example/photo.png', previewUrl: 'https://storage.example/preview.jpg' };
+  const secondImage = { url: 'https://storage.example/photo2.png', previewUrl: 'https://storage.example/preview2.jpg' };
   const signedUrl = 'https://storage.example/signed-original';
   const previewSignedUrl = 'https://storage.example/signed-preview';
   const original = new File(['png'], 'photo.png', { type: 'image/png' });
@@ -31,11 +32,12 @@ it('画像を選ぶと送信を一時停止し、確認に見本を出してか�
   });
   let finish!: (response: Response) => void;
   const pending = new Promise<Response>(resolve => { finish = resolve; });
+  let uploaded = 0;
   const fetcher = vi.fn(async (_url: string, init?: RequestInit) => {
     if (init?.method === 'PUT') return new Response();
     const action = init?.body ? JSON.parse(String(init.body)).action : undefined;
     if (action === 'imageUploadStart') return Response.json({ id: 'upload', signedUrl, previewSignedUrl });
-    if (action === 'imageUploadFinish') return pending;
+    if (action === 'imageUploadFinish') return uploaded++ === 0 ? pending : Response.json(secondImage);
     if (action === 'preview') return Response.json({ people: [], remaining: 10, id: 'draft', expires: 1, signature: 'test' });
     return Response.json(data);
   });
@@ -46,6 +48,7 @@ it('画像を選ぶと送信を一時停止し、確認に見本を出してか�
   fireEvent.change(screen.getByLabelText('送信内容'), { target: { value: '本文' } });
   const send = screen.getByRole('button', { name: '送信する' });
   const input = screen.getByLabelText('画像ファイル');
+  expect(screen.queryByRole('list', { name: '送る順' })).toBeNull();
   fireEvent.change(input, { target: { files: [original] } });
   expect(send).toBeDisabled();
   expect(screen.getByText('画像をアップロード中…')).toBeInTheDocument();
@@ -60,14 +63,39 @@ it('画像を選ぶと送信を一時停止し、確認に見本を出してか�
   ]);
   finish(Response.json(image));
   expect(await screen.findByRole('img', { name: '画像 1' })).toHaveAttribute('src', image.previewUrl);
+  const rows = () => within(screen.getByRole('list', { name: '送る順' })).getAllByRole('listitem').map(row => within(row));
+  expect(rows()[0].getByRole('button', { name: '上へ移動' })).toBeDisabled();
+  expect(rows()[0].queryByRole('button', { name: '外す' })).toBeNull();
+  expect(rows()[1].getByRole('button', { name: '下へ移動' })).toBeDisabled();
+  fireEvent.click(rows()[0].getByRole('button', { name: '下へ移動' }));
+  expect(rows()[0].getByRole('img')).toHaveAttribute('src', image.previewUrl);
+  expect(rows()[1].getByText('本文')).toBeInTheDocument();
+  fireEvent.change(input, { target: { files: [original] } });
+  await screen.findByRole('img', { name: '画像 2' });
+  expect(rows()[1].getByText('本文')).toBeInTheDocument();
+  expect(rows()[2].getByRole('img')).toHaveAttribute('src', secondImage.previewUrl);
+  fireEvent.click(rows()[2].getByRole('button', { name: '上へ移動' }));
+  fireEvent.click(rows()[1].getByRole('button', { name: '上へ移動' }));
+  expect(rows()[0].getByRole('img')).toHaveAttribute('src', secondImage.previewUrl);
+  fireEvent.click(rows()[2].getByRole('button', { name: '上へ移動' }));
   expect(send).toBeEnabled();
   fireEvent.click(send);
   const dialog = await screen.findByRole('dialog', { name: '送信の確認' });
-  expect(within(dialog).getByRole('img', { name: '画像 1' })).toHaveAttribute('src', image.previewUrl);
-  expect(JSON.parse(String(fetcher.mock.calls.at(-1)?.[1]?.body))).toMatchObject({ action: 'preview', images: [image] });
+  const [first, second] = within(dialog).getAllByRole('img');
+  const body = within(dialog).getByText('本文');
+  expect(first).toHaveAttribute('src', secondImage.previewUrl);
+  expect(second).toHaveAttribute('src', image.previewUrl);
+  expect(first.compareDocumentPosition(body)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(body.compareDocumentPosition(second)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(JSON.parse(String(fetcher.mock.calls.at(-1)?.[1]?.body))).toMatchObject({
+    action: 'preview', images: [secondImage, image], text_position: 1,
+  });
   fireEvent.click(within(dialog).getByRole('button', { name: '閉じる' }));
-  fireEvent.click(screen.getByRole('button', { name: '画像 1 を外す' }));
-  expect(screen.queryByRole('img', { name: '画像 1' })).toBeNull();
+  fireEvent.click(rows()[0].getByRole('button', { name: '外す' }));
+  expect(rows()[0].getByText('本文')).toBeInTheDocument();
+  expect(rows()[1].getByRole('img', { name: '画像 1' })).toHaveAttribute('src', image.previewUrl);
+  fireEvent.click(rows()[1].getByRole('button', { name: '外す' }));
+  expect(screen.queryByRole('list', { name: '送る順' })).toBeNull();
 });
 it('人とタグは見出しで自由タグを個別に絞り、一斉送信の宛先指定は残す',async()=>{
   const employee={employee_id:'E1',employee_number:'0001',name:'山田 花子',employment_type:'正社員',garden_role:'staff',hire_date:null,termination_date:null,is_active:true,line_user_id:null,line_link_source:null};

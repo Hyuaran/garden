@@ -1,4 +1,13 @@
 export type BroadcastImage = { url: string; previewUrl: string };
+export type BroadcastOrder = { images: BroadcastImage[]; text_position: number };
+
+export function validateTextPosition(value: unknown, imageCount: number): number {
+  if (value === undefined) return 0;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > imageCount) {
+    throw new Error('送る順を確認してください。');
+  }
+  return value;
+}
 
 export const LINE_IMAGE_BUCKET = 'line-images';
 export const LINE_IMAGE_LIMIT = 4;

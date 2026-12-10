@@ -6,6 +6,7 @@ export type ScheduledBroadcast = {
   title: string;
   body: string;
   images?: BroadcastImage[];
+  text_position?: number;
   tag_ids: string[];
   scheduled_at: string;
   schedule_status: 'scheduled' | 'sending' | 'failed' | null;
