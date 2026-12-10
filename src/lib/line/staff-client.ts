@@ -1,3 +1,5 @@
+import type { BroadcastImage } from './broadcast-images';
+
 const LINE_STAFF_API_BASE = "https://api.line.me/v2/bot";
 
 type FetchImpl = typeof fetch;
@@ -39,12 +41,25 @@ export async function replyLineStaff(replyToken: string, text: string | string[]
 }
 
 export async function pushLineStaff(userIds: string[], text: string, options?: LineStaffOptions) {
+  await pushLineStaffMessages(userIds, broadcastMessages(text), options);
+}
+
+type LineStaffMessage = { type: 'text'; text: string } |
+  { type: 'image'; originalContentUrl: string; previewImageUrl: string };
+
+export function broadcastMessages(text: string, images: BroadcastImage[] = []): LineStaffMessage[] {
+  return [{ type: 'text', text }, ...images.map(({ url, previewUrl }) => ({
+    type: 'image' as const, originalContentUrl: url, previewImageUrl: previewUrl,
+  }))];
+}
+
+export async function pushLineStaffMessages(userIds: string[], messages: LineStaffMessage[], options?: LineStaffOptions) {
   if (userIds.length === 0) return;
   await lineStaffFetch("/message/multicast", {
     method: "POST",
     body: JSON.stringify({
       to: userIds.slice(0, 500),
-      messages: [{ type: "text", text }],
+      messages,
     }),
   }, options);
 }

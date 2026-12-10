@@ -7,7 +7,7 @@ vi.mock('./tags.server', () => ({ loadLineData: mocks.load, checked: (result: { 
   if (result.error) throw result.error;
   return result;
 } }));
-vi.mock('./staff-client', () => ({ getLineStaffQuota: mocks.quota, pushLineStaff: mocks.push }));
+vi.mock('./staff-client', async importOriginal => ({ ...await importOriginal<typeof import('./staff-client')>(), getLineStaffQuota: mocks.quota, pushLineStaffMessages: mocks.push }));
 vi.mock('@/lib/relay/monitor.server', () => ({ sendGardenNotice: mocks.notice }));
 import { manageSchedule, runScheduledBroadcasts } from './scheduled.server';
 
@@ -20,6 +20,7 @@ function database() {
     let patch: Row | undefined;
     const query = {
       select: () => query,
+      insert: async (value: Row) => { rows.push({ id: 'inserted', ...value }); return { error: null }; },
       update: (value: Row) => { patch = value; return query; },
       eq: (key: string, value: unknown) => { filters.push(row => row[key] === value); return query; },
       in: (key: string, values: unknown[]) => { filters.push(row => values.includes(row[key])); return query; },
@@ -53,10 +54,10 @@ beforeEach(() => {
   mocks.push.mockResolvedValue(undefined);
 });
 const run = () => runScheduledBroadcasts(new Date('2026-11-04T01:00:00Z'));
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 it('送信時の名簿とタグで宛先を決め、完了した予約を再送しない', async () => {
   await run();
-  expect(mocks.push).toHaveBeenCalledWith(['Unew'], '本文');
+  expect(mocks.push).toHaveBeenCalledWith(['Unew'], [{ type: 'text', text: '本文' }]);
   expect(rows[0]).toMatchObject({ schedule_status: null, recipient_count: 1, sent_count: 1, failed_count: 0 });
   await run();
   expect(mocks.push).toHaveBeenCalledTimes(1);
@@ -102,6 +103,26 @@ it.each(['scheduleUpdate', 'scheduleCancel'])('送信中の予約は変更・取
   await expect(manageSchedule({ action, id: 'one', title: '変更', body: '文', tagIds: [],
     scheduledAt: '2026-11-05T09:00:00+09:00' }, 'actor')).rejects.toThrow('送信中のため変更できません。');
   expect(rows[0].schedule_status).toBe('sending');
+});
+
+it('stores attached images on create and update, then sends them from cron', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-11-04T00:00:00Z'));
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://example.supabase.co');
+  const base = 'https://example.supabase.co/storage/v1/object/public/line-images/broadcast/00000000-0000-4000-8000-000000000001';
+  const image = { url: base + '.png', previewUrl: base + '_preview.jpg' };
+  rows = [];
+  const draft = { title: 'title', body: 'body', tagIds: [], scheduledAt: '2026-11-05T09:00:00+09:00' };
+  await manageSchedule({ action: 'schedule', ...draft, images: [image] }, 'actor');
+  expect(rows[0].images).toEqual([image]);
+  const updated = { ...image, url: base + '.jpg' };
+  await manageSchedule({ action: 'scheduleUpdate', id: 'inserted', ...draft, images: [updated] }, 'actor');
+  expect(rows[0].images).toEqual([updated]);
+  await runScheduledBroadcasts(new Date('2026-11-05T01:00:00Z'));
+  expect(mocks.push).toHaveBeenCalledWith(['Unew'], [
+    { type: 'text', text: 'body' },
+    { type: 'image', originalContentUrl: updated.url, previewImageUrl: updated.previewUrl },
+  ]);
 });
 
 it('予約を変更した人を記録し、取り消しても行を残す', async () => {

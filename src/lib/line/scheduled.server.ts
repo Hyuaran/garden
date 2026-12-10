@@ -1,7 +1,8 @@
 import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { checked, loadLineData } from './tags.server';
 import { chunks, recipients } from './tags';
-import { getLineStaffQuota, pushLineStaff } from './staff-client';
+import { validateBroadcastImages } from './broadcast-images.server';
+import { broadcastMessages, getLineStaffQuota, pushLineStaffMessages } from './staff-client';
 import { sendGardenNotice } from '@/lib/relay/monitor.server';
 import { validateScheduledAt, type ScheduledBroadcast } from './scheduled';
 
@@ -26,6 +27,7 @@ type ScheduleInput = {
   title?: unknown;
   body?: unknown;
   tagIds?: unknown;
+  images?: unknown;
   scheduledAt?: unknown;
 };
 
@@ -48,12 +50,14 @@ export async function manageSchedule(input: ScheduleInput, actor: string) {
       !Array.isArray(input.tagIds) || input.tagIds.some(id => typeof id !== 'string')) {
     throw new Error('題名・文・タグを確認してください。');
   }
+  const images = validateBroadcastImages(input.images);
   const tags = checked(await db.from('system_line_tag').select('id')).data ?? [];
   if (input.tagIds.some(id => !tags.some(tag => tag.id === id))) {
     throw new Error('タグを選び直してください。');
   }
   const row = {
     title: input.title, body: input.body, tag_ids: input.tagIds,
+    ...(input.images !== undefined || input.action === 'schedule' ? { images } : {}),
     scheduled_at: scheduledAt, schedule_status: 'scheduled', schedule_error: null,
     updated_by: actor, updated_at: now,
   };
@@ -98,6 +102,7 @@ export async function runScheduledBroadcasts(now = new Date()) {
     if (!row) continue;
     processed++;
     try {
+      const messages = broadcastMessages(row.body, validateBroadcastImages(row.images));
       const data = await loadLineData();
       const people = recipients(data.employees, row.tag_ids, data.tags, data.members);
       const ids = [...new Set(people.map(person => person.line_user_id!))];
@@ -110,7 +115,7 @@ export async function runScheduledBroadcasts(now = new Date()) {
       let failed = 0;
       for (const batch of chunks(ids)) {
         try {
-          await pushLineStaff(batch, row.body);
+          await pushLineStaffMessages(batch, messages);
           sent += batch.length;
         } catch {
           failed += batch.length;

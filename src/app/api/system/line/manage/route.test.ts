@@ -4,14 +4,45 @@ vi.mock('@/lib/line/richmenu.server',()=>({syncRichMenus:vi.fn(async()=>{}),appl
 const mocks=vi.hoisted(()=>({admin:vi.fn(),load:vi.fn(),db:vi.fn(),quota:vi.fn(),push:vi.fn()}));
 vi.mock('@/lib/line/tags.server',()=>({requireLineAdmin:mocks.admin,loadLineData:mocks.load,checked:(r:{error:unknown})=>{if(r.error)throw r.error;return r;}}));
 vi.mock('@/lib/supabase/admin',()=>({getSupabaseAdmin:mocks.db}));
-vi.mock('@/lib/line/staff-client',()=>({getLineStaffQuota:mocks.quota,pushLineStaff:mocks.push}));
+vi.mock('@/lib/line/staff-client',()=>({getLineStaffQuota:mocks.quota,pushLineStaff:mocks.push,pushLineStaffMessages:mocks.push,broadcastMessages:vi.fn((text:string)=>[{type:'text',text}])}));
 import { GET,POST } from './route';
+it('rejects a valid image URL substituted after preview', async () => {
+  const origin = 'https://example.supabase.co';
+  const image = (last: number) => {
+    const base = origin + '/storage/v1/object/public/line-images/broadcast/00000000-0000-4000-8000-00000000000' + last;
+    return { url: base + '.jpg', previewUrl: base + '_preview.jpg' };
+  };
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', origin);
+  try {
+    mocks.admin.mockResolvedValue({ employee_id: 'admin' });
+    mocks.load.mockResolvedValue({ employees: [{ employee_id: '1', is_active: true, line_user_id: 'U1' }], tags: [], members: [] });
+    mocks.quota.mockResolvedValue({ remaining: 10 });
+    const query = {
+      delete: () => query, is: () => query, lt: async () => ({ error: null }),
+      insert: vi.fn(() => query), select: () => query, single: async () => ({ data: { id: 'draft' }, error: null }),
+      update: vi.fn(),
+    };
+    mocks.db.mockReturnValue({ from: () => query });
+    const draft = { title: 'title', body: 'body', tagIds: [], images: [image(1)] };
+    const preview = await POST(request({ action: 'preview', ...draft }));
+    expect(preview.status).toBe(200);
+    expect(query.insert).toHaveBeenCalledWith(expect.objectContaining({ images: draft.images }));
+    const { id, expires, signature } = await preview.json();
+    const send = await POST(request({ ...draft, action: 'send', id, expires, signature, images: [image(2)] }));
+    expect(send.status).toBe(400);
+    expect(query.update).not.toHaveBeenCalled();
+    expect(mocks.push).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 beforeEach(()=>{vi.resetAllMocks();process.env.LINE_STAFF_CHANNEL_SECRET='test-secret';});
 const request=(body:object)=>new Request('http://localhost/api/system/line/manage',{method:'POST',body:JSON.stringify(body)});
 it('全権管理者以外のすべての入口を403にする',async()=>{
  mocks.admin.mockResolvedValue(null);
  expect((await GET()).status).toBe(403);
- for(const action of ['tag','member','team','contact','applyMenus','greeting','test','preview','send','templateSave','templateDelete','schedule','scheduleUpdate','scheduleCancel'])expect((await POST(request({action}))).status).toBe(403);
+ for(const action of ['tag','member','team','contact','applyMenus','greeting','test','preview','send','imageUploadStart','imageUploadFinish','templateSave','templateDelete','schedule','scheduleUpdate','scheduleCancel'])expect((await POST(request({action}))).status).toBe(403);
  expect(mocks.db).not.toHaveBeenCalled();expect(mocks.push).not.toHaveBeenCalled();
 });
 it('確認時に人数と残り通数を返し、送信をしない',async()=>{
@@ -35,7 +66,7 @@ it('確認した人に500人ずつ送り、同じ確認からは二度送らな�
  mocks.load.mockResolvedValue({employees,tags:[],members:[]});mocks.push.mockResolvedValue(undefined);
  let claimed=false; const updates:object[]=[];
  mocks.db.mockReturnValue({from:()=>({update:(row:object)=>{updates.push(row);const query={eq:()=>query,is:()=>query,select:async()=>{const data=claimed?[]:[{id:'draft'}];claimed=true;return {data,error:null};},then:(resolve:(r:object)=>void)=>resolve({data:null,error:null})};return query;}})});
- const expires=Date.now()+60000;const content=JSON.stringify({ids:employees.map(e=>e.line_user_id).sort(),title:'題',body:'文',tagIds:[],actor:'admin'});
+ const expires=Date.now()+60000;const content=JSON.stringify({ids:employees.map(e=>e.line_user_id).sort(),title:'題',body:'文',tagIds:[],actor:'admin',images:[]});
  const signature=createHmac('sha256','test-secret').update(content+'draft'+expires).digest('hex');
  const body={action:'send',title:'題',body:'文',tagIds:[],id:'draft',expires,signature};
  expect((await POST(request(body))).status).toBe(200);
@@ -46,7 +77,7 @@ it('確認した人に500人ずつ送り、同じ確認からは二度送らな�
 
 it('各操作は対応するタブを判定し、他タブの権限だけでは保存できない',async()=>{
  mocks.admin.mockImplementation(async(tab:string)=>tab==='tags'?{employee_id:'editor'}:null);
- for(const action of ['templateSave','templateDelete','preview','send','schedule','scheduleUpdate','scheduleCancel']) {
+ for(const action of ['templateSave','templateDelete','preview','send','imageUploadStart','imageUploadFinish','schedule','scheduleUpdate','scheduleCancel']) {
   expect((await POST(request({action}))).status).toBe(403);
   expect(mocks.admin).toHaveBeenLastCalledWith('broadcast');
  }

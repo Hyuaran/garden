@@ -4,7 +4,8 @@ import { NextResponse } from 'next/server';
 import { checked, loadLineData, requireLineAdmin } from '@/lib/line/tags.server';
 import { chunks, personalize, recipients } from '@/lib/line/tags';
 import { getSupabaseAdmin } from '@/lib/supabase/admin';
-import { getLineStaffQuota, pushLineStaff } from '@/lib/line/staff-client';
+import { beginBroadcastImageUpload, finishBroadcastImageUpload, validateBroadcastImages } from '@/lib/line/broadcast-images.server';
+import { broadcastMessages, getLineStaffQuota, pushLineStaff, pushLineStaffMessages } from '@/lib/line/staff-client';
 import { applyRichMenus, loadMenuSettings, syncRichMenus } from '@/lib/line/richmenu.server';
 import { validContactUrl, roleLabels } from '@/lib/line/richmenu';
 import { statusOf } from '@/lib/line/tags';
@@ -34,6 +35,8 @@ export async function POST(request:Request) {
       scheduleCancel: 'broadcast',
       templateSave: 'broadcast',
       templateDelete: 'broadcast',
+      imageUploadStart: 'broadcast',
+      imageUploadFinish: 'broadcast',
       preview: 'broadcast',
       send: 'broadcast',
       tag: 'tags',
@@ -52,6 +55,12 @@ export async function POST(request:Request) {
     const admin=await requireLineAdmin(tab); if(!admin) return NextResponse.json({}, {status:403});
     if (['schedule', 'scheduleUpdate', 'scheduleCancel'].includes(b.action)) {
       return NextResponse.json(await manageSchedule(b, admin.employee_id));
+    }
+    if (b.action === 'imageUploadStart') {
+      return NextResponse.json(await beginBroadcastImageUpload(admin.employee_id, b.type, b.size));
+    }
+    if (b.action === 'imageUploadFinish') {
+      return NextResponse.json(await finishBroadcastImageUpload(admin.employee_id, b.id));
     }
     const db=getSupabaseAdmin();
     if(b.action==='templateSave') {
@@ -125,17 +134,18 @@ export async function POST(request:Request) {
       await pushLineStaff([own.line_user_id],personalize(g.body,own.name));
     } else if(b.action==='preview'||b.action==='send') {
       if(!Array.isArray(b.tagIds)||b.tagIds.some((x:unknown)=>typeof x!=='string')||typeof b.body!=='string'||!b.body.trim()||b.body.length>5000||typeof b.title!=='string'||!b.title.trim()||b.title.length>200) throw new Error('題名・文・タグを確認してください。');
+      const images=validateBroadcastImages(b.images);
       const d=await loadLineData();
       if(b.tagIds.some((id:string)=>!d.tags.some(t=>t.id===id))) throw new Error('タグを選び直してください。');
       const people=recipients(d.employees,b.tagIds,d.tags,d.members);
       const ids=[...new Set(people.map(e=>e.line_user_id!))].sort();
-      const content=JSON.stringify({ids,title:b.title,body:b.body,tagIds:[...b.tagIds].sort(),actor:admin.employee_id});
+      const content=JSON.stringify({ids,title:b.title,body:b.body,tagIds:[...b.tagIds].sort(),actor:admin.employee_id,images});
       if(b.action==='preview') {
         const quota=await getLineStaffQuota();
         if(!ids.length || (quota.remaining!==null&&quota.remaining<ids.length)) throw new Error('送る人がいないか、今月の残り通数が足りません。');
         // 確認だけで送らなかった記録は履歴に出さない。1 時間たったものはここで片付ける（確認の有効期限は 5 分）
         checked(await db.from('system_line_broadcast').delete().is('sent_at',null).is('scheduled_at',null).lt('created_at',new Date(Date.now()-3600_000).toISOString()));
-        const row=checked(await db.from('system_line_broadcast').insert({title:b.title,body:b.body,tag_ids:b.tagIds,recipient_count:ids.length,created_by:admin.employee_id}).select('id').single()).data;
+        const row=checked(await db.from('system_line_broadcast').insert({title:b.title,body:b.body,images,tag_ids:b.tagIds,recipient_count:ids.length,created_by:admin.employee_id}).select('id').single()).data;
         if(!row) throw new Error('記録を保存できませんでした。');
         const expires=Date.now()+5*60*1000;
         return NextResponse.json({people,remaining:quota.remaining,id:row.id,expires,signature:sign(content+row.id+expires)});
@@ -145,7 +155,8 @@ export async function POST(request:Request) {
       const claim=checked(await db.from('system_line_broadcast').update({sent_at:new Date().toISOString()}).eq('id',b.id).eq('created_by',admin.employee_id).is('sent_at',null).is('scheduled_at',null).select('id'));
       if(!claim.data?.length) throw new Error('この送信はすでに処理されています。');
       let sent=0,failed=0;
-      for(const batch of chunks(ids)) { try { await pushLineStaff(batch,b.body); sent+=batch.length; } catch { failed+=batch.length; } }
+      const messages=broadcastMessages(b.body,images);
+      for(const batch of chunks(ids)) { try { await pushLineStaffMessages(batch,messages); sent+=batch.length; } catch { failed+=batch.length; } }
       checked(await db.from('system_line_broadcast').update({sent_count:sent,failed_count:failed}).eq('id',b.id));
       return NextResponse.json({sent,failed});
     } else throw new Error('操作を確認してください。');

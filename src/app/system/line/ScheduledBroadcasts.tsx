@@ -1,5 +1,7 @@
 'use client';
 
+import { BroadcastImageFields, BroadcastImagePreviews } from './BroadcastImageFields';
+import type { BroadcastImage } from '@/lib/line/broadcast-images';
 import { useState } from 'react';
 import { recipients, kindLabels, type Employee, type Tag, type Member } from '@/lib/line/tags';
 import { scheduleTimes, scheduleDateLabel, validateScheduledAt, type ScheduledBroadcast } from '@/lib/line/scheduled';
@@ -11,7 +13,7 @@ import BoxSelect from '../_components/BoxSelect/BoxSelect';
 import { RadioGroup, FormRow, TextField, TextArea, SelectField, SubmitButton, FixedValue, ResultMessage } from '../forms/_components/form-kit';
 import styles from './ScheduledBroadcasts.module.css';
 
-type Draft = { title: string; body: string; tagIds: string[] };
+type Draft = { title: string; body: string; tagIds: string[]; images?: BroadcastImage[] };
 type Props = {
   draft: Draft;
   data: { tags: Tag[]; employees: Employee[]; members: Member[]; scheduled?: ScheduledBroadcast[] };
@@ -43,15 +45,16 @@ export function ScheduleEditor({ row, tags, busy, act, onClose, message }: {
   message?: string;
   act: Props['act']; onClose: () => void;
 }) {
-  const [draft, setDraft] = useState({ title: row.title, body: row.body, tagIds: row.tag_ids });
+  const [draft, setDraft] = useState({ title: row.title, body: row.body, tagIds: row.tag_ids, images: row.images ?? [] });
+  const [uploading, setUploading] = useState(false);
   const [date, setDate] = useState(new Date(new Date(row.scheduled_at).getTime() + 9 * 3600_000).toISOString().slice(0, 16));
   const [cancel, setCancel] = useState(false);
   const [error, setError] = useState('');
   const locked = row.schedule_status === 'sending';
   return <>
     <Modal className={styles.modal} title="送信予定の変更" onClose={onClose} actions={<>
-      <RowActionButton kind="delete" label="予約を取り消す" disabled={busy || locked} onClick={() => setCancel(true)} />
-      <SubmitButton busy={busy} disabled={locked} onClick={async () => {
+      <RowActionButton kind="delete" label="予約を取り消す" disabled={busy || locked || uploading} onClick={() => setCancel(true)} />
+      <SubmitButton busy={busy} disabled={locked || uploading} onClick={async () => {
         try {
           const scheduledAt = validateScheduledAt(`${date}:00+09:00`);
           if (await act({ action: 'scheduleUpdate', id: row.id, ...draft, scheduledAt })) onClose();
@@ -64,6 +67,8 @@ export function ScheduleEditor({ row, tags, busy, act, onClose, message }: {
       {row.schedule_error && <p>送信できませんでした：{row.schedule_error}</p>}
       <FormRow label="題名"><TextField aria-label="予約の題名" maxLength={200} value={draft.title} onChange={event => setDraft({ ...draft, title: event.target.value })} /></FormRow>
       <FormRow label="送信内容"><TextArea aria-label="予約の送信内容" maxLength={5000} value={draft.body} onChange={event => setDraft({ ...draft, body: event.target.value })} /></FormRow>
+      <BroadcastImageFields images={draft.images} uploading={uploading} onUploading={setUploading} disabled={busy || locked}
+        onChange={images => setDraft(current => ({ ...current, images }))} />
       <FormRow label="絞り込み"><BoxSelect label="予約の絞り込み" value={draft.tagIds} options={tags.map(tag => ({ value: tag.id, label: `${kindLabels[tag.kind]}：${tag.name}` }))} onChange={tagIds => setDraft({ ...draft, tagIds })} /></FormRow>
       <FormRow label="送信日時"><DateFields value={date} onChange={setDate} /></FormRow>
       <p>指定の時刻から最大5分ほど遅れて送信されます。</p>
@@ -116,6 +121,7 @@ export function ScheduleMode({ draft, data, busy, enabled, onModeChange, onReset
       <FormRow label="送信先"><FixedValue>{draft.tagIds.map(id => data.tags.find(tag => tag.id === id)?.name).filter(Boolean).join('、') || '全員'}</FixedValue></FormRow>
       <FormRow label="題名"><FixedValue>{draft.title}</FixedValue></FormRow>
       <FormRow label="送信内容"><FixedValue><span style={{ whiteSpace: 'pre-wrap' }}>{draft.body}</span></FixedValue></FormRow>
+      <BroadcastImagePreviews images={draft.images} />
     </Modal>}
     {done && <DoneOverlay title={done} />}
   </>;

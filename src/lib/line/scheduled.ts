@@ -1,7 +1,10 @@
+import type { BroadcastImage } from './broadcast-images';
+
 export type ScheduledBroadcast = {
   id: string;
   title: string;
   body: string;
+  images?: BroadcastImage[];
   tag_ids: string[];
   scheduled_at: string;
   schedule_status: 'scheduled' | 'sending' | 'failed';

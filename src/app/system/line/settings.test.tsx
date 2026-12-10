@@ -15,6 +15,39 @@ beforeEach(()=>{
   localStorage.clear(); window.history.replaceState(null,'','/?tab=people');
 });
 afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.unstubAllEnvs();});
+it('画像を選ぶと送信を一時停止し、確認に見本を出してから外せる', async () => {
+  const image = { url: 'https://storage.example/photo.png', previewUrl: 'https://storage.example/preview.jpg' };
+  let finish!: (response: Response) => void;
+  const pending = new Promise<Response>(resolve => { finish = resolve; });
+  const fetcher = vi.fn(async (_url: string, init?: RequestInit) => {
+    if (init?.method === 'PUT') return new Response();
+    const action = init?.body ? JSON.parse(String(init.body)).action : undefined;
+    if (action === 'imageUploadStart') return Response.json({ id: 'upload', signedUrl: 'https://storage.example/signed' });
+    if (action === 'imageUploadFinish') return pending;
+    if (action === 'preview') return Response.json({ people: [], remaining: 10, id: 'draft', expires: 1, signature: 'test' });
+    return Response.json(data);
+  });
+  vi.stubGlobal('fetch', fetcher);
+  render(<InitialUrlView search="?tab=broadcast"><LineManager /></InitialUrlView>);
+  await screen.findByRole('button', { name: '画像を選ぶ' });
+  fireEvent.change(screen.getByLabelText('題名'), { target: { value: '連絡' } });
+  fireEvent.change(screen.getByLabelText('送信内容'), { target: { value: '本文' } });
+  const send = screen.getByRole('button', { name: '送信する' });
+  const input = screen.getByLabelText('画像ファイル');
+  fireEvent.change(input, { target: { files: [new File(['png'], 'photo.png', { type: 'image/png' })] } });
+  expect(send).toBeDisabled();
+  expect(screen.getByText('画像をアップロード中…')).toBeInTheDocument();
+  finish(Response.json(image));
+  expect(await screen.findByRole('img', { name: '画像 1' })).toHaveAttribute('src', image.previewUrl);
+  expect(send).toBeEnabled();
+  fireEvent.click(send);
+  const dialog = await screen.findByRole('dialog', { name: '送信の確認' });
+  expect(within(dialog).getByRole('img', { name: '画像 1' })).toHaveAttribute('src', image.previewUrl);
+  expect(JSON.parse(String(fetcher.mock.calls.at(-1)?.[1]?.body))).toMatchObject({ action: 'preview', images: [image] });
+  fireEvent.click(within(dialog).getByRole('button', { name: '閉じる' }));
+  fireEvent.click(screen.getByRole('button', { name: '画像 1 を外す' }));
+  expect(screen.queryByRole('img', { name: '画像 1' })).toBeNull();
+});
 it('人とタグは見出しで自由タグを個別に絞り、一斉送信の宛先指定は残す',async()=>{
   const employee={employee_id:'E1',employee_number:'0001',name:'山田 花子',employment_type:'正社員',garden_role:'staff',hire_date:null,termination_date:null,is_active:true,line_user_id:null,line_link_source:null};
   const people=[employee,{...employee,employee_id:'E2',employee_number:'0002',name:'佐藤 太郎'},{...employee,employee_id:'E3',employee_number:'0003',name:'鈴木 次郎'}];
