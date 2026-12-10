@@ -4,6 +4,11 @@ import { offsetMonth } from "./rules";
 import { deadlineText, notifyShift, readMonth, shiftPeople, unsubmittedShiftPeople } from "./service.server";
 
 const actor = "自動";
+/** 自動のお知らせは、紙で出して公式 LINE で入力する宮永チーム・石原チームのアルバイトだけに送る */
+export const AUTO_NOTICE_TEAMS = ["宮永チーム", "石原チーム"];
+export function autoNoticeTarget(p: { employment_type?: string; current_team?: string | null }) {
+  return p.employment_type === "アルバイト" && AUTO_NOTICE_TEAMS.includes(p.current_team ?? "");
+}
 const tokyo = { timeZone: "Asia/Tokyo" };
 
 async function claimNotice(date: string, month: string, shift: "shift_open" | "shift_auto_remind") {
@@ -38,7 +43,7 @@ export async function runShiftAutoNotice({ now, dryRun }: { now: Date; dryRun: b
   const data = await readMonth(month);
   if (data.confirmation?.confirmed_at) return dryRun ? { ...result, ...preview } : result;
 
-  const eligible = await shiftPeople(month);
+  const eligible = (await shiftPeople(month)).filter(autoNoticeTarget);
   const people = kind === "shift_open" ? eligible : unsubmittedShiftPeople(eligible, data.submissions);
   if (dryRun) {
     return { ...result, targetCount: people.length, names: people.map(person => person.name) };

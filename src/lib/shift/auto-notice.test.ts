@@ -19,8 +19,8 @@ vi.mock("@/lib/supabase/admin", () => ({
 
 import { runShiftAutoNotice } from "./auto-notice.server";
 
-const first = { employee_id: "1", name: "佐藤", line_user_id: "U1" };
-const second = { employee_id: "2", name: "鈴木", line_user_id: "U2" };
+const first = { employment_type: "アルバイト", current_team: "宮永チーム", employee_id: "1", name: "佐藤", line_user_id: "U1" };
+const second = { employment_type: "アルバイト", current_team: "石原チーム", employee_id: "2", name: "鈴木", line_user_id: "U2" };
 const run = (day: string, dryRun = false) =>
   runShiftAutoNotice({ now: new Date(`2026-12-${day}T00:00:00+09:00`), dryRun });
 
@@ -88,8 +88,19 @@ it("dry runは対象の人数と名前を返し、記録も送信もしない", 
 
 it("LINE未連携とブロック中はunlinkedに数える", async () => {
   m.shiftPeople.mockResolvedValue([
-    first, { employee_id: "3", name: "高橋" }, { ...second, line_link_source: "unfollowed" },
+    first, { employment_type: "アルバイト", current_team: "宮永チーム", employee_id: "3", name: "高橋" }, { ...second, line_link_source: "unfollowed" },
   ]);
   expect(await run("01")).toMatchObject({ sent: 1, unlinked: 2 });
+  expect(m.push).toHaveBeenCalledExactlyOnceWith(["U1"], expect.any(String));
+});
+
+it("宮永チーム・石原チームのアルバイトだけに送る", async () => {
+  m.shiftPeople.mockResolvedValue([
+    first,
+    { ...second, employee_id: "4", line_user_id: "U4", employment_type: "正社員" },
+    { ...second, employee_id: "5", line_user_id: "U5", current_team: "所属なし" },
+    { ...second, employee_id: "6", line_user_id: "U6", current_team: null },
+  ]);
+  expect(await run("01")).toMatchObject({ sent: 1 });
   expect(m.push).toHaveBeenCalledExactlyOnceWith(["U1"], expect.any(String));
 });
