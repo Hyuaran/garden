@@ -84,7 +84,9 @@ export async function runShiftAutoNotice({ now, dryRun }: { now: Date; dryRun: b
       : `${label}のシフトがまだ提出されていません。${due}\nリーダーの承認を受けたら、公式LINEのメニューの［シフト］から提出してください。`;
     out = { ...out, ...(await notifyShift(month, people, actor, { shift: kind, text })), skipped: false };
   }
-  if (chatworkText && await claimNotice(date, month, "shift_unsubmitted_chatwork")) {
+  // 全員提出済みの知らせはその月に1回だけ（13日に全員そろったら、14・15・16日は Chatwork も送らない）
+  const chatworkKey = unsubmitted.length ? date : `${month}/全員提出済み`;
+  if (chatworkText && await claimNotice(chatworkKey, month, "shift_unsubmitted_chatwork")) {
     try {
       await sendUnsubmittedChatwork(chatworkText);
       out.chatwork = "sent";

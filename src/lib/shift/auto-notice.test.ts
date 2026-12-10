@@ -137,3 +137,22 @@ it("Chatwork も同じ日に2回は送らない", async () => {
   await run("13");
   expect(m.chatwork).toHaveBeenCalledOnce();
 });
+
+it("13日に全員そろっていれば、14・15・16日は Chatwork を送らない", async () => {
+  m.readMonth.mockResolvedValue({ confirmation: null, submissions: [{ employee_id: "1" }, { employee_id: "2" }] });
+  await run("13");
+  await run("14");
+  await run("15");
+  await run("16");
+  expect(m.chatwork).toHaveBeenCalledOnce();
+  expect(m.chatwork.mock.calls[0][1]).toContain("12/13 10:00 時点");
+});
+
+it("14日に全員そろったら、その日に1回だけ「全員提出済み」を送る", async () => {
+  await run("13");
+  m.readMonth.mockResolvedValue({ confirmation: null, submissions: [{ employee_id: "1" }, { employee_id: "2" }] });
+  await run("14");
+  await run("15");
+  expect(m.chatwork).toHaveBeenCalledTimes(2);
+  expect(m.chatwork.mock.calls[1][1]).toContain("全員提出済みです。");
+});
