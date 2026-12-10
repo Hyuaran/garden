@@ -121,25 +121,33 @@ export function BroadcastMessageFields({ label = '送信内容', messages, disab
   return <FormRow label={label} required>
     <ol aria-label="送信カード" style={{ listStyle: 'none', padding: 0 }}>
       {messages.map((message, index) => <li key={index} className={formStyles.panel}>
-        <ActionRow>
-          <strong style={{ marginInlineEnd: 'auto' }}>{index + 1}　{message.type === 'text' ? 'テキスト' : '画像'}</strong>
-          <ActionButton aria-label="上へ移動" disabled={locked || index === 0} onClick={() => move(index, index - 1)}>↑</ActionButton>
-          <ActionButton aria-label="下へ移動" disabled={locked || index === messages.length - 1} onClick={() => move(index, index + 1)}>↓</ActionButton>
-          <ActionButton aria-label="削除" disabled={locked || messages.length === 1}
-            onClick={() => onChange(messages.filter((_, current) => current !== index))}>削除</ActionButton>
-        </ActionRow>
-        {message.type === 'text' ? <>
-          <TextArea required aria-label={index === 0 && messages.length === 1 ? '送信内容' : `テキスト ${index + 1}`}
-            disabled={locked} value={message.text} maxLength={BROADCAST_TEXT_LIMIT}
-            onChange={event => {
-              const text = event.currentTarget.value;
-              onChange(messages.map((item, current) => current === index ? { type: 'text', text } : item));
-            }} />
-          <div style={{ textAlign: 'right' }}>{message.text.length}／{BROADCAST_TEXT_LIMIT}</div>
-        </> : <ActionRow><Thumbnail image={message} number={index + 1} /><div>
-          {message.fileName && <div>{message.fileName}</div>}
-          JPEG・PNG／10MBまで
-        </div></ActionRow>}
+        <strong>{index + 1}　{message.type === 'text' ? 'テキスト' : '画像'}</strong>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginTop: 6 }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            {message.type === 'text' ? <>
+              <TextArea required aria-label={index === 0 && messages.length === 1 ? '送信内容' : `テキスト ${index + 1}`}
+                disabled={locked} value={message.text} maxLength={BROADCAST_TEXT_LIMIT}
+                onChange={event => {
+                  const text = event.currentTarget.value;
+                  onChange(messages.map((item, current) => current === index ? { type: 'text', text } : item));
+                }} />
+              <div style={{ textAlign: 'right' }}>{message.text.length}／{BROADCAST_TEXT_LIMIT}</div>
+            </> : <ActionRow><Thumbnail image={message} number={index + 1} /><div>
+              {message.fileName && <div>{message.fileName}</div>}
+              JPEG・PNG／10MBまで
+            </div></ActionRow>}
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+            <ActionButton aria-label="上へ移動" title="上へ移動" disabled={locked || index === 0} onClick={() => move(index, index - 1)}>↑</ActionButton>
+            <ActionButton aria-label="下へ移動" title="下へ移動" disabled={locked || index === messages.length - 1} onClick={() => move(index, index + 1)}>↓</ActionButton>
+            <ActionButton aria-label="削除" title="削除" disabled={locked || messages.length === 1}
+              onClick={() => onChange(messages.filter((_, current) => current !== index))}>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
+                <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v6m4-6v6" />
+              </svg>
+            </ActionButton>
+          </div>
+        </div>
       </li>)}
     </ol>
     <input ref={input} type="file" aria-label="画像ファイル" hidden accept={LINE_IMAGE_TYPES.join(',')}
