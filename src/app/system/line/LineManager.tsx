@@ -1,5 +1,5 @@
 'use client';
-import { BroadcastMessageFields, BroadcastContent, BroadcastTitle, type DraftMessage } from './BroadcastImageFields';
+import { BroadcastMessageFields, BroadcastContent, type DraftMessage } from './BroadcastImageFields';
 import BroadcastRecipients, { RecipientNames } from './BroadcastRecipients';
 import { BROADCAST_LIMIT_NOTICE, BROADCAST_MESSAGE_LIMIT, storedBroadcastMessages, validateBroadcastContent, type BroadcastContentRow } from '@/lib/line/broadcast-messages';
 import ScheduledBroadcasts, { ScheduleMode } from './ScheduledBroadcasts';
@@ -95,7 +95,7 @@ if((payload as {action?:string}).action!=='preview'&&!((payload as {action?:stri
       />
       {!scheduleMode&&<SubmitButton busy={busy} disabled={uploading} onClick={async()=>{try{if(!title.trim())throw new Error('題名・送信内容を入力してください。');validateBroadcastContent(messages);}catch(error){showError((error as Error).message);return;}const r=await act({action:'preview',tagIds:recipientTags,title,messages},false);if(r)setPreview(r);}}>送信する</SubmitButton>}
       <ScheduledBroadcasts data={data} busy={busy} act={act} message={messageOk ? undefined : message} />
-      <DataTable loading={loading} emptyText="まだ送っていません。" searchPlaceholder="題名・送信内容" searchText={r=>r.title+" "+r.body} defaultSort={{id:"date",direction:"desc"}} rows={data.history} rowKey={r=>r.id} onRowClick={r=>setSentView(r)} columns={[{id:'title',label:'題名',type:'text',value:r=>r.title,render:r=><BroadcastTitle title={r.title} body={r.body}/>},{id:'date',label:'日時',type:'text',align:'fixed',value:r=>new Date(r.sent_at??r.created_at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})},{id:'count',label:'人数',type:'number',value:r=>r.recipient_count},{id:'sent',label:'送信済',type:'number',value:r=>r.sent_count},{id:'failed',label:'失敗',type:'number',value:r=>r.failed_count},{id:'state',label:'状態',type:'text',value:()=>'送信済み'}]}/></>}
+      <DataTable loading={loading} emptyText="まだ送っていません。" searchPlaceholder="題名・送信内容" searchText={r=>r.title+" "+r.body} defaultSort={{id:"date",direction:"desc"}} rows={data.history} rowKey={r=>r.id} onRowClick={r=>setSentView(r)} columns={[{id:'title',label:'題名',type:'text',value:r=>r.title},{id:'date',label:'日時',type:'text',align:'fixed',value:r=>new Date(r.sent_at??r.created_at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})},{id:'count',label:'人数',type:'number',value:r=>r.recipient_count},{id:'sent',label:'送信済',type:'number',value:r=>r.sent_count},{id:'failed',label:'失敗',type:'number',value:r=>r.failed_count},{id:'state',label:'状態',type:'text',value:()=>'送信済み'}]}/></>}
     {data&&activeTab==='richmenu'&&<RichMenuSettings data={data} busy={busy} act={act}/>}
     {data&&activeTab==='contacts'&&<ContactSettings data={data} busy={busy} act={act}/>}
     {templateEdit&&<Modal title={templateEdit.id?'定型文の変更':'定型文の追加'} onClose={()=>setTemplateEdit(undefined)} actions={<>{templateEdit.id&&<RowActionButton kind="delete" label={`${templateEdit.label||'定型文'}を削除する`} disabled={busy} onClick={()=>setDeleteTemplate(true)}/>}<SubmitButton busy={busy} onClick={async()=>{if(await act({...templateEdit,action:'templateSave'}))setTemplateEdit(undefined);}}>保存</SubmitButton></>}>

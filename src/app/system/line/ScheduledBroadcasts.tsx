@@ -1,6 +1,6 @@
 'use client';
 
-import { BroadcastMessageFields, BroadcastContent, BroadcastTitle, type DraftMessage } from './BroadcastImageFields';
+import { BroadcastMessageFields, BroadcastContent, type DraftMessage } from './BroadcastImageFields';
 import BroadcastRecipients from './BroadcastRecipients';
 import { storedBroadcastMessages, validateBroadcastContent } from '@/lib/line/broadcast-messages';
 import { useState } from 'react';
@@ -138,7 +138,7 @@ export default function ScheduledBroadcasts({ data, busy, act, message }: Pick<P
     <DataTable rows={rows} rowKey={row => row.id} onRowClick={setEdit}
       searchText={row => row.title + " " + row.body} defaultSort={{ id: 'date', direction: 'asc' }} columns={[
       { id: 'date', label: '送信日時', type: 'text', value: row => scheduleDateLabel(row.scheduled_at, true) },
-      { id: 'title', label: '題名', type: 'text', value: row => row.title, render: row => <BroadcastTitle title={row.title} body={row.body} /> },
+      { id: 'title', label: '題名', type: 'text', value: row => row.title },
       { id: 'tags', label: '送信先', type: 'text', value: row => row.tag_ids.map(id => data.tags.find(tag => tag.id === id)?.name).filter(Boolean).join('、') || '全員' },
       { id: 'creator', label: '予約した人', type: 'text', value: row => row.created_by_name ?? '不明' },
       { id: 'state', label: '状態', type: 'text', value: row => row.sent_at ? '送信済み' : row.schedule_status === 'failed' ? `送信できませんでした：${row.schedule_error}` : row.schedule_status === 'sending' ? '送信中' : '送信予定' },
