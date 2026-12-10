@@ -57,9 +57,9 @@ it('連絡先は変更列がなく、行をキーボードで押して登録す�
   expect(screen.getByRole('dialog',{name:'山田 花子の連絡先'})).toBeInTheDocument();
   expect(screen.getByText('登録したら、リッチメニュータブの［リッチメニューに反映する］を押してください。')).toBeInTheDocument();
 });
-it('反映前も6行あり、小泉チームの画像と位置・連絡先を表示する',()=>{
+it('反映前も8行あり、小泉チームの画像と位置・連絡先を表示する',()=>{
   render(<RichMenuSettings data={data} busy={true} act={vi.fn()}/>);
-  expect(screen.getAllByText('反映していません')).toHaveLength(7);
+  expect(screen.getAllByText('反映していません')).toHaveLength(8);
   expect(screen.getByRole('button',{name:'送信中...'})).toBeDisabled();
   fireEvent.click(screen.getByText('ブロードバンド事業・小泉チーム'));
   const dialog=screen.getByRole('dialog');
@@ -67,6 +67,17 @@ it('反映前も6行あり、小泉チームの画像と位置・連絡先を表
   for(const [position,label] of [['左上','申告フォーム'],['右上','シフト'],['左下','チームリーダー'],['右下','マネージャー']]) expect(within(dialog).getByText(new RegExp(position+'.+'+label))).toBeInTheDocument();
   expect(within(dialog).getByText(/小泉さんの LINE/)).toBeInTheDocument();
   expect(within(dialog).getByText(/宮永さんの LINE/)).toBeInTheDocument();
+});
+it('宮永チームは左下に宮永さん、右下に石原さんを表示する',()=>{
+  const ishihara = contact('team:石原チーム','石原さん','https://line.me/ti/p/i');
+  render(<RichMenuSettings data={{...data,contacts:[...contacts,ishihara]}} busy={false} act={vi.fn()}/>);
+  fireEvent.click(screen.getByText('ブロードバンド事業・宮永チーム'));
+  const dialog = within(screen.getByRole('dialog'));
+  expect(dialog.getByRole('img')).toHaveAttribute('src','/api/system/line/richmenu-image?group=miyanaga');
+  expect(dialog.getByText(/左下.+マネージャー/)).toBeInTheDocument();
+  expect(dialog.getByText(/右下.+チームリーダー/)).toBeInTheDocument();
+  expect(dialog.getByText(/宮永さんの LINE/)).toBeInTheDocument();
+  expect(dialog.getByText(/石原さんの LINE/)).toBeInTheDocument();
 });
 it('担当者が未登録なら宮永さん、従業員以外の方はお問い合わせだけ',()=>{
   render(<RichMenuSettings data={{...data,contacts:contacts.filter(c=>c.key!=='team:小泉チーム')}} busy={false} act={vi.fn()}/>);

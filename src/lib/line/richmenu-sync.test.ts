@@ -1,12 +1,13 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Employee, Member, Tag } from './tags';
+import { menuGroups } from './richmenu';
 const mocks=vi.hoisted(()=>({db:vi.fn(),load:vi.fn(),fetch:vi.fn()}));
 vi.mock('@/lib/supabase/admin',()=>({getSupabaseAdmin:mocks.db}));
 vi.mock('./tags.server',()=>({loadLineData:mocks.load,checked:<T extends {error:unknown}>(r:T)=>{if(r.error)throw r.error;return r;}}));
 vi.mock('./staff-client',()=>({lineStaffFetch:mocks.fetch}));
 import { syncRichMenus } from './richmenu.server';
 const e:Employee={employee_id:'1',employee_number:'0001',name:'山田',employment_type:'アルバイト',garden_role:'toss',hire_date:null,termination_date:null,is_active:true,line_user_id:'U1',line_link_source:'self'};
-const tags:Tag[]=[{id:'b',kind:'business',name:'ブロードバンド事業',sort:1},{id:'t',kind:'team',name:'小泉チーム',sort:1}];
+const tags:Tag[]=[{id:'b',kind:'business',name:'ブロードバンド事業',sort:1},{id:'t',kind:'team',name:'宮永チーム',sort:1}];
 let members:Member[], employees:Employee[], saved:{line_user_id:string;richmenu_id:string}[], activated:boolean;
 beforeEach(()=>{
   vi.resetAllMocks();members=[{tag_id:'b',employee_id:'1',source:'manual'}];employees=[e];saved=[];activated=true;
@@ -26,7 +27,7 @@ beforeEach(()=>{
             if(op==='delete')saved=saved.filter(r=>r.line_user_id!==filter);
             if(op==='upsert')for(const row of rows){saved=saved.filter(r=>r.line_user_id!==row.line_user_id);saved.push(row);}
           }
-          resolve({error:null,data:table==='system_line_contact'?[]:table==='system_line_richmenu'?(activated?['guest','telema','koizumi','nhk','office','ishihara'].map(group_key=>({group_key,richmenu_id:'menu-'+group_key,active:true})):[]):saved});
+          resolve({error:null,data:table==='system_line_contact'?[]:table==='system_line_richmenu'?(activated?menuGroups.map(group_key=>({group_key,richmenu_id:'menu-'+group_key,active:true})):[]):saved});
         },
       };return q;
     },
@@ -47,7 +48,7 @@ it('紐づけ・チーム・事業変更で付け替え、同じ状態では何�
   expect(mocks.fetch).toHaveBeenCalledTimes(1);
   expect(JSON.parse(mocks.fetch.mock.calls[0][1].body)).toEqual({richMenuId:'menu-telema',userIds:['U1']});
   members.push({tag_id:'t',employee_id:'1',source:'manual'});await syncRichMenus();
-  expect(JSON.parse(mocks.fetch.mock.calls[1][1].body).richMenuId).toBe('menu-koizumi');
+  expect(JSON.parse(mocks.fetch.mock.calls[1][1].body).richMenuId).toBe('menu-miyanaga');
   tags.push({id:'n',kind:'business',name:'NHK派遣事業',sort:2});members=[{tag_id:'n',employee_id:'1',source:'manual'}];await syncRichMenus();
   expect(JSON.parse(mocks.fetch.mock.calls[2][1].body).richMenuId).toBe('menu-nhk');
 });

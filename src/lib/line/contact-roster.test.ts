@@ -35,12 +35,12 @@ it('移行は5人のリンクと担当を登録し、名簿の取得にも同じ
  expect(sql).toContain('guard_line_contact_removal');
  expect(await readFile('src/app/root/_lib/employee-select.ts','utf8')).toContain('"line_contact_url"');
 });
-it('実際の画像生成が6グループとも1MB以内に収まる',async()=>{
+it('全グループの画像が指定の寸法で1MB以内に収まる',async()=>{
  const sharp=(await import('next/node_modules/sharp')).default;
  for(const group of menuGroups){
   const image=await renderMenuImage(group,resolveContacts(roles,people));
   expect(image.data.length).toBeLessThanOrEqual(1000000);
   const meta=await sharp(image.data).metadata();
-  expect(meta.width).toBe(2500);expect(meta.height).toBe(group==='koizumi'||group==='ishihara'?1686:843);
+  expect(meta.width).toBe(2500);expect(meta.height).toBe(['koizumi','ishihara','miyanaga'].includes(group)?1686:843);
  }
 },60000);

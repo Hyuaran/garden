@@ -3,7 +3,7 @@ import { useState } from 'react';
 import DataTable from '../_components/DataTable/DataTable';
 import Modal from '../_components/Modal/Modal';
 import { FormRow, SubmitButton, SelectField, ResultMessage } from '../forms/_components/form-kit';
-import { menuGroups, groupLabels, menuGroup, menuDefinition, roleLabels, contactRows, type Contact, type MenuGroup } from '@/lib/line/richmenu';
+import { menuGroups, groupLabels, menuGroup, menuDefinition, menuContactKey, menuSecondaryContactKey, roleLabels, contactRows, type Contact, type MenuGroup } from '@/lib/line/richmenu';
 import type { Employee, Tag, Member } from '@/lib/line/tags';
 
 type Data = { contacts: Contact[]; menus: { group_key: MenuGroup; applied_at: string|null }[]; employees: Employee[]; tags: Tag[]; members: Member[] };
@@ -16,15 +16,18 @@ export default function RichMenuSettings({data,busy,act}:{data:Data;busy:boolean
   const areas=definition?.body.areas.map((area,index)=>{
     const {bounds,action}=area;
     const position=definition.body.areas.length===1?'全体':definition.body.size.height>843?(bounds.x===0?'左':'右')+(bounds.y===0?'上':'下'):bounds.x===0?'左':bounds.x+bounds.width===2500?'右':'中央';
-    const label=group==='guest'?(index===0?'お問い合わせ':'会社のホームページ'):index===0?'申告フォーム':index===1?'シフト':index===3?'マネージャー':definition.body.size.height>843?'チームリーダー':'担当者';
+    const contactKey = group && index >= 2 ? (index === 2 ? menuContactKey(group) : menuSecondaryContactKey(group)) : undefined;
+    const contactLabel = contactKey?.startsWith('team:') ? 'チームリーダー' : contactKey === 'miyanaga' && group !== 'telema' ? 'マネージャー' : '担当者';
+    const label=group==='guest'?(index===0?'お問い合わせ':'会社のホームページ'):index===0?'申告フォーム':index===1?'シフト':contactLabel;
     let description:string;
     if(group==='guest'&&index===1&&action.type==='message') description='準備中です（会社のホームページが登録されていません）';
     else if(action.type==='message') description=`「${action.text}」と送られ、案内が返ります`;
     else if(action.uri.startsWith('https://liff.line.me/')) description=index===0?'LINE の中で申告フォームのページが開きます（通勤経路の変更・給与受取口座の変更）':'LINE の中でシフト確認のページが開きます';
     else if(group==='guest') description=`会社のホームページ（${action.uri}）が開きます`;
     else {
-      const owner=data.contacts.find(c=>c.url===action.uri);
-      const fallback=index===2&&(group==='koizumi'||group==='ishihara'||group==='nhk'||group==='kanden'||group==='office')&&!data.contacts.find(c=>c.key===(group==='koizumi'?'team:小泉チーム':group==='ishihara'?'team:石原チーム':group))?.url;
+      const assigned = data.contacts.find(c => c.key === contactKey && c.url);
+      const fallback = contactKey && contactKey !== 'miyanaga' && !assigned;
+      const owner = assigned ?? data.contacts.find(c => c.key === 'miyanaga');
       description=`${fallback?'（登録がないため）':''}${owner?.label||'マネージャー'}の LINE（${action.uri}）が開きます`;
     }
     return {id:String(index),position,label,description};

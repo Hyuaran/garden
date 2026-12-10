@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { employeeMenuGroup, menuDefinition, menuGroup, menuGroups, menuLeader, resolveContacts, validContactUrl, type Contact, type MenuGroup } from './richmenu';
+import { employeeMenuGroup, menuDefinition, menuGroup, menuGroups, menuImageLabels, menuLeader, resolveContacts, validContactUrl, type Contact, type MenuGroup } from './richmenu';
 import type { Employee, Tag, Member } from './tags';
 import { automaticTeamTag } from './tags';
 vi.mock('@/lib/supabase/admin',()=>({getSupabaseAdmin:vi.fn()}));
@@ -49,9 +49,30 @@ function group(business:string, team?:string) {
   return menuGroup(employee,tags,members);
 }
 describe('メニューの選択と押せる範囲',()=>{
-  it.each([['宮永チーム','telema','employee_3_base'],['新人チーム','telema','employee_3_base'],['小泉チーム','koizumi','employee_4_base'],['石原チーム','ishihara','employee_4_base'],[undefined,'telema','employee_3_base']])('%s', (team,expected,image)=>{
+  it.each([['宮永チーム','miyanaga','employee_4_base'],['新人チーム','telema','employee_3_base'],['小泉チーム','koizumi','employee_4_base'],['石原チーム','ishihara','employee_4_base'],[undefined,'telema','employee_3_base']])('%s', (team,expected,image)=>{
     const actual=group('ブロードバンド事業',team);
     expect(actual).toBe(expected);expect(menuDefinition(actual,[]).image).toBe(image);
+  });
+  it.each([
+    ['miyanaga', '宮永', '石原'],
+    ['ishihara', '石原', '宮永'],
+  ] as const)('%s は左下に本人のリーダー、右下にもう一方の連絡先を表示する', (group, left, right) => {
+    const urls = { 宮永: 'https://line.me/ti/p/manager', 石原: 'https://line.me/ti/p/ishihara' };
+    const contacts = [
+      { ...contact('miyanaga', urls.宮永), label: '宮永 花子' },
+      { ...contact('team:石原チーム', urls.石原), label: '石原 花子' },
+    ];
+    const { areas } = menuDefinition(group, contacts).body;
+    expect(areas).toHaveLength(4);
+    expect(areas.slice(2)).toEqual([
+      { bounds: { x: 0, y: 843, width: 1250, height: 843 }, action: { type: 'uri', uri: urls[left] } },
+      { bounds: { x: 1250, y: 843, width: 1250, height: 843 }, action: { type: 'uri', uri: urls[right] } },
+    ]);
+    expect(menuImageLabels(group, contacts)).toEqual([
+      { text: `${left}さんに連絡`, x: 625, y: 1483, size: 58 },
+      { text: `${right}さんに連絡`, x: 1875, y: 1483, size: 58 },
+    ]);
+    expect(menuLeader(group, contacts)).toEqual({ name: `${left} 花子`, url: urls[left] });
   });
   it('NHK・事務・退職者・解除された人を選ぶ',()=>{
     expect(group('NHK派遣事業')).toBe('nhk');

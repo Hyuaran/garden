@@ -1,13 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { ImageResponse } from 'next/og';
-import { menuImageLabels, type Contact, type MenuGroup } from './richmenu';
+import { menuDefinition, menuImageLabels, type Contact, type MenuGroup } from './richmenu';
 export async function renderMenuImage(group: MenuGroup, contacts: Contact[]) {
-  const four = group === 'koizumi' || group === 'ishihara';
-  const base = await readFile(path.join(process.cwd(), 'public/line/richmenu', group === 'guest' ? 'guest_1.jpg' : four ? 'employee_4_base.jpg' : 'employee_3_base.jpg'));
+  const { image, body: { size: { height } } } = menuDefinition(group, contacts);
+  const base = await readFile(path.join(process.cwd(), 'public/line/richmenu', `${image}.jpg`));
   if (group === 'guest') return {data: base, contentType: 'image/jpeg'};
   const font = await readFile(path.join(process.cwd(), 'src/assets/fonts/NotoSansJP-Regular.ttf'));
-  const height = four ? 1686 : 843;
   const response = new ImageResponse(<div style={{display:'flex',width:2500,height,position:'relative',fontFamily:'Noto',color:'#54616D'}}>
     {/* eslint-disable-next-line @next/next/no-img-element */}
     <img alt="" src={'data:image/jpeg;base64,'+base.toString('base64')} width={2500} height={height} style={{position:'absolute',top:0,left:0}}/>
