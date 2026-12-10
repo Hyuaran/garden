@@ -156,3 +156,31 @@ it("14日に全員そろったら、その日に1回だけ「全員提出済み�
   expect(m.chatwork).toHaveBeenCalledTimes(2);
   expect(m.chatwork.mock.calls[1][1]).toContain("全員提出済みです。");
 });
+
+const runAt = (day: string, time: string) =>
+  runShiftAutoNotice({ now: new Date(`2026-12-${day}T${time}:00+09:00`), dryRun: false });
+
+it("15日21:00は、まだ出していない人がいれば Chatwork だけもう一度送る", async () => {
+  await runAt("15", "10:00");
+  await runAt("15", "21:00");
+  expect(m.chatwork).toHaveBeenCalledTimes(2);
+  const text = m.chatwork.mock.calls[1][1] as string;
+  expect(text).toContain("1月のシフト 未提出の人（12/15 21:00 時点）");
+  expect(text).toContain("鈴木");
+  expect(text).not.toContain("リマインドを送りました");
+  expect(m.push).toHaveBeenCalledOnce();
+});
+
+it("15日21:00に全員出していれば何も送らない", async () => {
+  await runAt("15", "10:00");
+  m.readMonth.mockResolvedValue({ confirmation: null, submissions: [{ employee_id: "1" }, { employee_id: "2" }] });
+  await runAt("15", "21:00");
+  expect(m.chatwork).toHaveBeenCalledOnce();
+});
+
+it("15日21:00は2回呼ばれても1回だけ", async () => {
+  await runAt("15", "21:00");
+  await runAt("15", "21:00");
+  expect(m.chatwork).toHaveBeenCalledOnce();
+  expect(m.push).not.toHaveBeenCalled();
+});

@@ -34,16 +34,16 @@ async function claimNotice(date: string, month: string, shift: "shift_open" | "s
 }
 
 /** Chatwork（HRグループ【共有】）へ送る未提出の一覧。チームごとに名前を並べる。0人なら「全員提出済み」 */
-export function unsubmittedChatworkText(month: string, people: ShiftEmployee[], date: string, afterDeadline: boolean) {
+export function unsubmittedChatworkText(month: string, people: ShiftEmployee[], date: string, afterDeadline: boolean, time = "10:00") {
   const label = `${Number(month.slice(5))}月`;
-  const at = `${Number(date.slice(5, 7))}/${Number(date.slice(8))} 10:00 時点`;
+  const at = `${Number(date.slice(5, 7))}/${Number(date.slice(8))} ${time} 時点`;
   const title = afterDeadline ? `${label}のシフト 締切までに提出がなかった人（${at}）` : `${label}のシフト 未提出の人（${at}）`;
   if (!people.length) return `[info][title]${title}[/title]全員提出済みです。[/info]`;
   const lines = AUTO_NOTICE_TEAMS.flatMap(team => {
     const names = people.filter(p => p.current_team === team).map(p => p.name.trim().split(/[\s　]+/).join(" "));
     return names.length ? [`＜${team}＞`, names.join("、")] : [];
   });
-  const tail = afterDeadline ? "" : "\n未提出の人には公式 LINE でリマインドを送りました。";
+  const tail = afterDeadline || time !== "10:00" ? "" : "\n未提出の人には公式 LINE でリマインドを送りました。";
   return `[info][title]${title}[/title]締切：${deadlineText(month)}\n${lines.join("\n")}${tail}[/info]`;
 }
 
@@ -58,7 +58,9 @@ export async function runShiftAutoNotice({ now, dryRun }: { now: Date; dryRun: b
   const date = now.toLocaleDateString("sv-SE", tokyo);
   const day = Number(date.slice(8));
   const month = offsetMonth(date.slice(0, 7), 1);
-  const kind = day === 1 ? "shift_open" : [13, 14, 15].includes(day) ? "shift_auto_remind" : null;
+  // 15日の21:00（締切の3時間前）は、まだ出していない人がいるときだけ Chatwork へもう一度送る（LINE は送らない）
+  const evening = day === 15 && Number(now.toLocaleString("en-US", { ...tokyo, hour: "numeric", hour12: false })) >= 20;
+  const kind = evening ? null : day === 1 ? "shift_open" : [13, 14, 15].includes(day) ? "shift_auto_remind" : null;
   const listDay = [13, 14, 15, 16].includes(day);
   const result = { kind, month, sent: 0, failed: 0, unlinked: 0, skipped: true, chatwork: null as null | "sent" | "failed" };
   const preview = { targetCount: 0, names: [] as string[], chatworkText: null as string | null };
@@ -70,7 +72,8 @@ export async function runShiftAutoNotice({ now, dryRun }: { now: Date; dryRun: b
   const eligible = (await shiftPeople(month)).filter(autoNoticeTarget);
   const unsubmitted = unsubmittedShiftPeople(eligible, data.submissions);
   const people = kind === "shift_open" ? eligible : kind ? unsubmitted : [];
-  const chatworkText = listDay ? unsubmittedChatworkText(month, unsubmitted, date, day === 16) : null;
+  const chatworkText = listDay && !(evening && !unsubmitted.length)
+    ? unsubmittedChatworkText(month, unsubmitted, date, day === 16, evening ? "21:00" : "10:00") : null;
   if (dryRun) {
     return { ...result, targetCount: people.length, names: people.map(person => person.name), chatworkText };
   }
@@ -85,7 +88,7 @@ export async function runShiftAutoNotice({ now, dryRun }: { now: Date; dryRun: b
     out = { ...out, ...(await notifyShift(month, people, actor, { shift: kind, text })), skipped: false };
   }
   // 全員提出済みの知らせはその月に1回だけ（13日に全員そろったら、14・15・16日は Chatwork も送らない）
-  const chatworkKey = unsubmitted.length ? date : `${month}/全員提出済み`;
+  const chatworkKey = unsubmitted.length ? (evening ? `${date}/21:00` : date) : `${month}/全員提出済み`;
   if (chatworkText && await claimNotice(chatworkKey, month, "shift_unsubmitted_chatwork")) {
     try {
       await sendUnsubmittedChatwork(chatworkText);
