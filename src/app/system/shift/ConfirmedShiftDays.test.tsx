@@ -104,8 +104,8 @@ it.each([{ name: "小泉 花子", url: "https://line.me/R/ti/p/leader" }, null])
     fireEvent.click(dialog.getByRole("button", { name: "変更を送信する" }));
     fireEvent.click(dialog.getByRole("button", { name: "いいえ、連絡していません" }));
     if (leader) {
-      expect(dialog.getByText("先に小泉 花子さんへ連絡してください。連絡したら、もう一度送信してください。")).toBeInTheDocument();
-      const link = dialog.getByRole("link", { name: "小泉 花子さんに LINE で連絡する" });
+      expect(dialog.getByText("先に小泉さんへ連絡してください。連絡したら、もう一度送信してください。")).toBeInTheDocument();
+      const link = dialog.getByRole("link", { name: "小泉さんに LINE で連絡する" });
       expect(link).toHaveAttribute("href", leader.url);
       expect(link).toHaveAttribute("target", "_blank");
     } else {

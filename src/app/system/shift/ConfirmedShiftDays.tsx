@@ -171,7 +171,7 @@ function ChangeDialog({ row, choices, endpoint, token, leader, teamHoliday, defa
       </div> : step === "contact" ? <div className={styles.dialogActions}>
         {leader && <a className={formStyles.actionButton} href={leader.url}
           target={token ? "_self" : "_blank"} rel="noopener noreferrer">
-          {leader.name}さんに LINE で連絡する
+          {leader.name.split(" ")[0]}さんに LINE で連絡する
         </a>}
         <ActionButton autoFocus onClick={() => setStep("input")}>戻る</ActionButton>
       </div> : <SubmitButton busy={false} onClick={confirm}>変更を送信する</SubmitButton>}>
@@ -186,7 +186,7 @@ function ChangeDialog({ row, choices, endpoint, token, leader, teamHoliday, defa
       <p>リーダーへ事前に連絡しましたか？</p>
       <ResultMessage>{error}</ResultMessage>
     </> : step === "contact" ? <p>
-      {leader ? `先に${leader.name}さんへ連絡してください。連絡したら、もう一度送信してください。` :
+      {leader ? `先に${leader.name.split(" ")[0]}さんへ連絡してください。連絡したら、もう一度送信してください。` :
         "リーダーの連絡先が登録されていません。直接リーダーへ連絡してから、もう一度送信してください。"}
     </p> : <>
     <ResultMessage>{error}</ResultMessage>
