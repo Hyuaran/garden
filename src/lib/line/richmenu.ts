@@ -55,7 +55,8 @@ export function menuDefinition(group: MenuGroup, contacts: Contact[], liffId?: s
   const secondaryContactKey = menuSecondaryContactKey(group);
   const four = !!secondaryContactKey;
   const guest = group === 'guest';
-  const image = guest ? 'guest_1' : four ? 'employee_4_base' : 'employee_3_base';
+  // 宮永チームの右下は石原チームのリーダーなので、見出しを「マネージャー」ではなく「石原チーム」にした絵を使う。
+  const image = guest ? 'guest_1' : group === 'miyanaga' ? 'employee_4_miyanaga' : four ? 'employee_4_base' : 'employee_3_base';
   // 従業員以外の方のメニューに会社のホームページなど法人が分かるものは載せない（2026-10-29 東海林さん）。
   const actions: Action[] = guest ? [message('お問い合わせ')] : [
     formsId ? { type: 'uri', uri: 'https://liff.line.me/' + formsId } : message('申告フォーム'), liffId ? { type: 'uri', uri: 'https://liff.line.me/' + liffId } : message('シフト'),
