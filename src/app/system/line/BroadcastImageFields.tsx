@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { LINE_IMAGE_TYPES, LINE_PREVIEW_MAX_BYTES, validateLineImageFile, type BroadcastImage } from '@/lib/line/broadcast-images';
 import { BROADCAST_LIMIT_NOTICE, BROADCAST_MESSAGE_LIMIT, BROADCAST_TEXT_LIMIT, type BroadcastMessage } from '@/lib/line/broadcast-messages';
 import { ActionButton, ActionRow, FixedValue, FormRow, TextArea, formStyles } from '../forms/_components/form-kit';
@@ -17,26 +16,21 @@ function Thumbnail({ image, number }: { image: BroadcastImage; number: number })
 /** 送信内容の画像：押すと画面いっぱいに大きく出す（押すか Esc で閉じる） */
 function ZoomableThumbnail({ image, number }: { image: BroadcastImage; number: number }) {
   const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    if (!open) return;
-    const close = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.stopPropagation();
-      setOpen(false);
-    };
-    window.addEventListener('keydown', close, true);
-    return () => window.removeEventListener('keydown', close, true);
+    // 確認の小窓（ブラウザの dialog）より上に出すため、拡大も dialog で開く。Esc は一番上の拡大だけを閉じる
+    if (open) ref.current?.showModal();
   }, [open]);
   return <>
     <button type="button" aria-label={`画像 ${number}を拡大する`} title="押すと拡大します" onClick={() => setOpen(true)}
       style={{ padding: 0, border: 0, background: 'none', cursor: 'zoom-in' }}>
       <Thumbnail image={image} number={number} />
     </button>
-    {open && createPortal(<div role="dialog" aria-modal="true" aria-label={`画像 ${number}`} onClick={() => setOpen(false)}
-      style={{ position: 'fixed', inset: 0, zIndex: 2000, background: 'rgba(0,0,0,.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'zoom-out', overflow: 'hidden' }}>
+    {open && <dialog ref={ref} aria-label={`画像 ${number}`} onClose={() => setOpen(false)} onClick={event => { event.stopPropagation(); ref.current?.close(); }}
+      style={{ width: '100vw', height: '100vh', maxWidth: 'none', maxHeight: 'none', margin: 0, padding: 0, border: 0, background: 'rgba(0,0,0,.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'zoom-out', overflow: 'hidden' }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={image.url} alt={`画像 ${number}`} style={{ maxWidth: '92vw', maxHeight: '92vh', objectFit: 'contain', background: '#fff' }} />
-    </div>, document.body)}
+    </dialog>}
   </>;
 }
 
