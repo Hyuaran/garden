@@ -7,16 +7,34 @@ export const groupLabels: Record<MenuGroup, string> = { guest: '従業員以外�
 export function menuGroup(e: Employee, tags: Tag[], members: Member[]): MenuGroup {
   if (!e.line_user_id || e.line_link_source === 'unfollowed' || statusOf(e) === '退職') return 'guest';
   const own = tags.filter(t => members.some(m => m.employee_id === e.employee_id && m.tag_id === t.id));
+  return employeeMenuGroup(e.employment_type, own);
+}
+export function employeeMenuGroup(employmentType: string, own: Pick<Tag, 'kind' | 'name'>[]): MenuGroup {
   if (own.some(t => t.kind === 'business' && t.name === 'ブロードバンド事業')) {
     if (own.some(t => t.kind === 'team' && t.name === '小泉チーム')) return 'koizumi';
     if (own.some(t => t.kind === 'team' && t.name === '石原チーム')) return 'ishihara';
-    if (!own.some(t => t.kind === 'team') && e.employment_type !== 'アルバイト') return 'office';
+    if (!own.some(t => t.kind === 'team') && employmentType !== 'アルバイト') return 'office';
     return 'telema';
   }
   if (own.some(t => t.kind === 'business' && t.name === 'NHK派遣事業')) return 'nhk';
   if (own.some(t => t.kind === 'business' && t.name === '関西電力事業')) return 'kanden';
   // 事業の無い人（業務委託・役員・タグ付け前）は従業員以外の方と同じメニュー。
   return 'guest';
+}
+export function menuContactKey(group: MenuGroup) {
+  if (group === 'koizumi') return 'team:小泉チーム';
+  if (group === 'ishihara') return 'team:石原チーム';
+  return group === 'nhk' || group === 'kanden' || group === 'office' ? group : 'miyanaga';
+}
+function menuContact(key: string, contacts: Contact[]) {
+  return contacts.find(c => c.key === key && c.url) ||
+    (key !== 'guest_home' ? contacts.find(c => c.key === 'miyanaga') : undefined);
+}
+export type LeaderContact = { name: string; url: string };
+export function menuLeader(group: MenuGroup, contacts: Contact[]): LeaderContact | null {
+  const contact = menuContact(menuContactKey(group), contacts);
+  return contact?.label && contact.url && validContactUrl(contact.key, contact.url)
+    ? { name: contact.label, url: contact.url } : null;
 }
 export function validContactUrl(key: string, url: string) {
   if (!url) return true;
@@ -26,7 +44,7 @@ type Action = { type: 'message'; text: string } | { type: 'uri'; uri: string };
 export function menuDefinition(group: MenuGroup, contacts: Contact[], liffId?: string, formsId = process.env.NEXT_PUBLIC_LIFF_FORMS_ID) {
   const message = (text: string): Action => ({ type: 'message', text });
   const contact = (key: string): Action => {
-    const url = contacts.find(c => c.key === key)?.url || (key !== 'guest_home' ? contacts.find(c => c.key === 'miyanaga')?.url : '');
+    const url = menuContact(key, contacts)?.url;
     return url && validContactUrl(key, url) ? { type: 'uri', uri: url } : message('準備中');
   };
   const four = group === 'koizumi' || group === 'ishihara';
@@ -35,7 +53,7 @@ export function menuDefinition(group: MenuGroup, contacts: Contact[], liffId?: s
   // 従業員以外の方のメニューに会社のホームページなど法人が分かるものは載せない（2026-10-29 東海林さん）。
   const actions: Action[] = guest ? [message('お問い合わせ')] : [
     formsId ? { type: 'uri', uri: 'https://liff.line.me/' + formsId } : message('申告フォーム'), liffId ? { type: 'uri', uri: 'https://liff.line.me/' + liffId } : message('シフト'),
-    contact(group === 'koizumi' ? 'team:小泉チーム' : group === 'ishihara' ? 'team:石原チーム' : group === 'nhk' || group === 'kanden' || group === 'office' ? group : 'miyanaga'),
+    contact(menuContactKey(group)),
     ...(four ? [contact('miyanaga')] : []),
   ];
   const columns = four ? 2 : actions.length;
@@ -59,8 +77,8 @@ export function contactRows(employees: Employee[], roles: Contact[]): Contact[] 
 }
 export function menuImageLabels(group: MenuGroup, contacts: Contact[]) {
   if (group === 'guest') return [];
-  const surname = (key: string) => contactName((contacts.find(c => c.key === key && c.url) || contacts.find(c => c.key === 'miyanaga'))?.label || '').split(' ')[0];
+  const surname = (key: string) => contactName(menuContact(key, contacts)?.label || '').split(' ')[0];
   const label = (key: string, x: number, y: number, size: number) => ({text: surname(key) ? surname(key) + 'さんに連絡' : '準備中', x, y, size});
-  if (group === 'koizumi' || group === 'ishihara') return [label(group === 'koizumi' ? 'team:小泉チーム' : 'team:石原チーム',625,1483,58),label('miyanaga',1875,1483,58)];
-  return [label(group === 'nhk' || group === 'kanden' || group === 'office' ? group : 'miyanaga',2083,640,46)];
+  if (group === 'koizumi' || group === 'ishihara') return [label(menuContactKey(group),625,1483,58),label('miyanaga',1875,1483,58)];
+  return [label(menuContactKey(group),2083,640,46)];
 }

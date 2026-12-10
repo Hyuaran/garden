@@ -9,6 +9,7 @@ import {
   unavailableShiftChange, type ChangeStatus,
 } from "@/lib/shift/change";
 import { shiftSummary, startOptions, weekend, type DefaultOption, type ShiftDay } from "@/lib/shift/rules";
+import type { LeaderContact } from "@/lib/line/richmenu";
 import ShiftCalendar, { ShiftDayLabel } from "./ShiftCalendar";
 import styles from "./shift-change.module.css";
 
@@ -18,6 +19,7 @@ type Props = {
   confirmed: boolean;
   endpoint: string;
   token?: string;
+  leader?: LeaderContact | null;
   mode?: "telema" | "default";
   holidays: string[];
   defaults?: ShiftDay[];
@@ -82,16 +84,18 @@ export default function ConfirmedShiftDays(props: Props) {
             "シフトが確定していない月は変更できません。"}</p>
         </FormDialog>
       : <ChangeDialog row={selection.row} choices={selection.choices} endpoint={props.endpoint} token={props.token}
+      leader={props.leader}
       teamHoliday={holidays.includes(selection.row.work_date)} defaultMode={mode === "default"}
       onClose={close} onSaved={props.onChange} />)}
   </>;
 }
 
-function ChangeDialog({ row, choices, endpoint, token, teamHoliday, defaultMode, onClose, onSaved }: {
+function ChangeDialog({ row, choices, endpoint, token, leader, teamHoliday, defaultMode, onClose, onSaved }: {
   row: ConfirmedDay;
   choices: Choice[];
   endpoint: string;
   token?: string;
+  leader?: LeaderContact | null;
   teamHoliday: boolean;
   defaultMode: boolean;
   onClose: () => void;
@@ -104,14 +108,14 @@ function ChangeDialog({ row, choices, endpoint, token, teamHoliday, defaultMode,
   const [index, setIndex] = useState(current);
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
+  const [step, setStep] = useState<"input" | "confirm" | "contact">("input");
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState<SavedChange | null>(null);
   const sending = useRef(false);
   const choice = choices[index];
   const before = shiftChangeTime(row.day_kind, row.start_time, row.end_time);
 
-  async function submit() {
-    if (sending.current || saved) return;
+  function confirm() {
     if (kind === "出勤" && !choice) {
       setError(defaultMode ? "勤務時間を選んでください。" : "開始時刻を選んでください。");
       return;
@@ -120,6 +124,12 @@ function ChangeDialog({ row, choices, endpoint, token, teamHoliday, defaultMode,
       setError("理由を入力してください。");
       return;
     }
+    setError("");
+    setStep("confirm");
+  }
+
+  async function submit() {
+    if (step !== "confirm" || sending.current || saved) return;
     sending.current = true;
     setBusy(true);
     setError("");
@@ -153,7 +163,18 @@ function ChangeDialog({ row, choices, endpoint, token, teamHoliday, defaultMode,
     title={shiftChangeDate(row.work_date) + "のシフト変更"}
     dismissible={!busy} onClose={onClose}
     actions={saved ? <ActionButton key="close" autoFocus onClick={onClose}>閉じる</ActionButton> :
-      <SubmitButton busy={busy} onClick={() => void submit()}>変更を送信する</SubmitButton>}>
+      step === "confirm" ? <div className={styles.dialogActions}>
+        <SubmitButton autoFocus busy={busy} onClick={() => void submit()}>はい、連絡しました</SubmitButton>
+        <ActionButton disabled={busy} onClick={() => { setError(""); setStep("contact"); }}>
+          いいえ、連絡していません
+        </ActionButton>
+      </div> : step === "contact" ? <div className={styles.dialogActions}>
+        {leader && <a className={formStyles.actionButton} href={leader.url}
+          target={token ? "_self" : "_blank"} rel="noopener noreferrer">
+          {leader.name}さんに LINE で連絡する
+        </a>}
+        <ActionButton autoFocus onClick={() => setStep("input")}>戻る</ActionButton>
+      </div> : <SubmitButton busy={false} onClick={confirm}>変更を送信する</SubmitButton>}>
     {saved ? <>
       {saved.status !== "failed" && <p>送信しました。</p>}
       <p>{before} → {shiftChangeTime(saved.row.day_kind, saved.row.start_time, saved.row.end_time)}</p>
@@ -161,7 +182,13 @@ function ChangeDialog({ row, choices, endpoint, token, teamHoliday, defaultMode,
         {shiftChangeDialogResult(saved.status, saved.kot_error, saved.resume)}
       </ResultMessage>
       {!saved.row.start_time && <p>{absenceNotice}。</p>}
-    </> : <>
+    </> : step === "confirm" ? <>
+      <p>リーダーへ事前に連絡しましたか？</p>
+      <ResultMessage>{error}</ResultMessage>
+    </> : step === "contact" ? <p>
+      {leader ? `先に${leader.name}さんへ連絡してください。連絡したら、もう一度送信してください。` :
+        "リーダーの連絡先が登録されていません。直接リーダーへ連絡してから、もう一度送信してください。"}
+    </p> : <>
     <ResultMessage>{error}</ResultMessage>
     <p>現状のシフト：{before}</p>
     <RadioGroup name="shift-change-kind" label="変更後" options={choices.length ? ["出勤", "休み"] : ["休み"]}

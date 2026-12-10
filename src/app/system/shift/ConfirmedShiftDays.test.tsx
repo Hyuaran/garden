@@ -25,6 +25,7 @@ it("今のシフトに合う勤務が無いときは別の時刻を選ばず、�
   fireEvent.change(screen.getByRole("textbox", { name: "理由" }), { target: { value: "通院" } });
   fireEvent.click(dialog.getByRole("button", { name: "変更を送信する" }));
   expect(screen.getByText("勤務時間を選んでください。")).toBeInTheDocument();
+  expect(dialog.queryByText("リーダーへ事前に連絡しましたか？")).toBeNull();
   expect(fetcher).not.toHaveBeenCalled();
 });
 
@@ -69,6 +70,9 @@ it.each([
   fireEvent.click(dialog.getByRole("radio", { name: "休み" }));
   fireEvent.change(dialog.getByRole("textbox", { name: "理由" }), { target: { value: "通院" } });
   fireEvent.click(dialog.getByRole("button", { name: "変更を送信する" }));
+  expect(dialog.getByText("リーダーへ事前に連絡しましたか？")).toBeInTheDocument();
+  expect(fetcher).not.toHaveBeenCalled();
+  fireEvent.click(dialog.getByRole("button", { name: "はい、連絡しました" }));
   expect(dialog.getByRole("button", { name: "送信中..." })).toBeDisabled();
   const result = await dialog.findByRole("status");
   expect(result.textContent).toBe(message);
@@ -82,6 +86,38 @@ it.each([
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
+
+it.each([{ name: "小泉 花子", url: "https://line.me/R/ti/p/leader" }, null])(
+  "未連絡の場合は連絡先 %j に応じた案内を出し、入力を保持する",
+  leader => {
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
+    render(<ConfirmedShiftDays confirmed endpoint="/x" holidays={[]} onChange={() => {}} leader={leader}
+      rows={[{ work_date: "2026-12-10", start_time: "12:00", end_time: "21:00", updated_at: "t" }]} />);
+    fireEvent.click(screen.getByRole("button", { name: /のシフトを変更する/ }));
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.click(dialog.getByRole("radio", { name: "休み" }));
+    fireEvent.click(dialog.getByRole("button", { name: "変更を送信する" }));
+    expect(dialog.getByText("理由を入力してください。")).toBeInTheDocument();
+    expect(dialog.queryByText("リーダーへ事前に連絡しましたか？")).toBeNull();
+    fireEvent.change(dialog.getByRole("textbox", { name: "理由" }), { target: { value: "通院" } });
+    fireEvent.click(dialog.getByRole("button", { name: "変更を送信する" }));
+    fireEvent.click(dialog.getByRole("button", { name: "いいえ、連絡していません" }));
+    if (leader) {
+      expect(dialog.getByText("先に小泉 花子さんへ連絡してください。連絡したら、もう一度送信してください。")).toBeInTheDocument();
+      const link = dialog.getByRole("link", { name: "小泉 花子さんに LINE で連絡する" });
+      expect(link).toHaveAttribute("href", leader.url);
+      expect(link).toHaveAttribute("target", "_blank");
+    } else {
+      expect(dialog.getByText("リーダーの連絡先が登録されていません。直接リーダーへ連絡してから、もう一度送信してください。")).toBeInTheDocument();
+      expect(dialog.queryByRole("link")).toBeNull();
+    }
+    fireEvent.click(dialog.getByRole("button", { name: "戻る" }));
+    expect(dialog.getByRole("radio", { name: "休み" })).toBeChecked();
+    expect(dialog.getByRole("textbox", { name: "理由" })).toHaveValue("通院");
+    expect(fetcher).not.toHaveBeenCalled();
+  },
+);
 
 it("入力済みの欠勤を一覧に残す", () => {
   const row = {

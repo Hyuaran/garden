@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { menuDefinition, menuGroup, menuGroups, validContactUrl, type Contact, type MenuGroup } from './richmenu';
+import { employeeMenuGroup, menuDefinition, menuGroup, menuGroups, menuLeader, resolveContacts, validContactUrl, type Contact, type MenuGroup } from './richmenu';
 import type { Employee, Tag, Member } from './tags';
 import { automaticTeamTag } from './tags';
 vi.mock('@/lib/supabase/admin',()=>({getSupabaseAdmin:vi.fn()}));
@@ -7,6 +7,34 @@ vi.mock('./tags.server',()=>({checked:vi.fn(),loadLineData:vi.fn()}));
 import { deployMenus } from './richmenu.server';
 const employee: Employee = {employee_id:'1',employee_number:'0001',name:'山田',employment_type:'アルバイト',garden_role:'toss',hire_date:null,termination_date:null,is_active:true,line_user_id:'U1',line_link_source:'self'};
 const contact=(key:string,url:string):Contact=>({key,label:key,url,updated_at:'',updated_by:null});
+it.each([
+  ['ブロードバンド事業', '小泉チーム', 'アルバイト', 'team:小泉チーム'],
+  ['ブロードバンド事業', '石原チーム', 'アルバイト', 'team:石原チーム'],
+  ['NHK派遣事業', '', 'アルバイト', 'nhk'],
+  ['関西電力事業', '', 'アルバイト', 'kanden'],
+  ['ブロードバンド事業', '', '正社員', 'office'],
+  ['ブロードバンド事業', '宮永チーム', 'アルバイト', 'miyanaga'],
+  ['', '', '業務委託', 'miyanaga'],
+])('シフトの連絡先は %s・%s・%s の担当者を使う', (business, team, employment, key) => {
+  const tags: Pick<Tag, 'kind' | 'name'>[] = [{kind:'business',name:business}];
+  if (team) tags.push({kind:'team',name:team});
+  const selected = employeeMenuGroup(employment, tags);
+  const url = 'https://line.me/ti/p/leader';
+  const roles = [{...contact(key, ''), employee_id: employee.employee_id}];
+  const people = [{...employee, name:' 小泉　 花子 ', line_contact_url:url}];
+  expect(menuLeader(selected, resolveContacts(roles, people))).toEqual({name:'小泉 花子',url});
+});
+it('担当者が退職済みなら在籍中の宮永さん、宮永さんのURLもなければ連絡先なし', () => {
+  const url = 'https://line.me/ti/p/manager';
+  const roles = [
+    {...contact('nhk', ''), employee_id:'1'},
+    {...contact('miyanaga', ''), employee_id:'2'},
+  ];
+  const former = {...employee, is_active:false, line_contact_url:'https://line.me/ti/p/former'};
+  const manager = {...employee, employee_id:'2', name:'宮永 花子', line_contact_url:url};
+  expect(menuLeader('nhk', resolveContacts(roles, [former, manager]))).toEqual({name:'宮永 花子',url});
+  expect(menuLeader('nhk', resolveContacts(roles, [former, {...manager, line_contact_url:null}]))).toBeNull();
+});
 it('ブロードバンド事業のアルバイトに新人チームを自動付与し、手動の選択を戻さない',()=>{
   const tags:Tag[]=[{id:'b',kind:'business',name:'ブロードバンド事業',sort:1},{id:'new',kind:'team',name:'新人チーム',sort:4},{id:'chosen',kind:'team',name:'小泉チーム',sort:2}];
   const business:Member={tag_id:'b',employee_id:'1',source:'manual'};

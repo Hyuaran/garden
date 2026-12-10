@@ -1,5 +1,6 @@
 import { requireViewEmployee } from "@/lib/auth/system-view-api.server";
 import { verifyLiffEmployee } from "@/lib/line/liff-verify.server";
+import { loadLeaderContact } from "@/lib/line/leader-contact.server";
 import { myShift, teamShift, ShiftError } from "./service.server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import {
@@ -94,22 +95,30 @@ export async function shiftRoute(
         },
       );
     }
-    const result =
-      action === "my"
-        ? await myShift(
-            employee.employee_id,
-            month,
-            request.method === "PUT" ? body.rows : undefined,
-            body.note,
-            myView,
-          )
-        : await teamShift(
-            month,
-            action,
-            body,
-            employee as { employee_id: string; name: string; userId: string },
-          );
-    return Response.json(result, { headers: { "Cache-Control": "no-store" } });
+    const headers = { "Cache-Control": "no-store" };
+    if (action === "my") {
+      const result = await myShift(
+        employee.employee_id,
+        month,
+        request.method === "PUT" ? body.rows : undefined,
+        body.note,
+        myView,
+      );
+      if (request.method === "GET") {
+        const leader = myView === "confirmed" && "confirmation" in result && result.confirmation
+          ? await loadLeaderContact(employee.employee_id)
+          : null;
+        return Response.json({ ...result, leader }, { headers });
+      }
+      return Response.json(result, { headers });
+    }
+    const result = await teamShift(
+      month,
+      action,
+      body,
+      employee as { employee_id: string; name: string; userId: string },
+    );
+    return Response.json(result, { headers });
   } catch (error) {
     return Response.json(
       {

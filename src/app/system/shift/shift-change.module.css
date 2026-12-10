@@ -76,6 +76,19 @@ div.unavailable {
   overflow-wrap: anywhere;
 }
 
+.dialogActions {
+  display: grid;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.dialogActions a {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  text-decoration: none;
+}
+
 .warning {
   background: #fff4c2;
   color: #614500;

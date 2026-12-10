@@ -21,8 +21,10 @@ import {
 import ShiftDays from "./ShiftDays";
 import DefaultShiftDays from "./DefaultShiftDays";
 import ConfirmedShiftDays, { type ConfirmedDay } from "./ConfirmedShiftDays";
+import type { LeaderContact } from "@/lib/line/richmenu";
 
 export type MyData = {
+  leader?: LeaderContact | null;
   eligible: boolean;
   submit_months?: { month: string; editable: boolean }[];
   confirmed_months?: { month: string }[];
@@ -239,7 +241,7 @@ function MyShiftPanel({
           {fixed ? (
             <ConfirmedShiftDays key={month} rows={rows} confirmed={Boolean(data.confirmation)}
               mode={data.mode} defaults={data.defaults} options={data.options} holidays={holidays ?? []}
-              endpoint={endpoint} token={token}
+              endpoint={endpoint} token={token} leader={data.leader}
               onChange={row => setRows(previous => previous.map(day => day.work_date === row.work_date ? row : day))}
             />
           ) : data.mode === "default" ? (
