@@ -13,7 +13,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv("CRON_SECRET", "test-secret");
   vi.mocked(runShiftAutoNotice).mockResolvedValue({
-    kind: null, month: "2027-01", sent: 0, failed: 0, unlinked: 0, skipped: true,
+    kind: null, month: "2027-01", sent: 0, failed: 0, unlinked: 0, skipped: true, chatwork: null,
   });
 });
 afterEach(() => {
