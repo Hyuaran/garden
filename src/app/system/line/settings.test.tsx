@@ -141,7 +141,7 @@ it('あいさつ文は一覧が初期表示で、編集・試し送信確認・�
 it('一斉送信の記録は行を押すと送った文と相手を小窓で見られる',async()=>{
   window.history.replaceState(null,'','/?tab=broadcast');
   const tags=[{id:'t1',kind:'free',name:'研修',sort:0}];
-  const history=[{id:'b1',title:'連絡のテスト',body:'1行目\n2行目',tag_ids:['t1'],recipient_count:3,sent_count:3,failed_count:0,created_at:'2026-11-02T03:18:03Z',sent_at:'2026-11-02T03:18:05Z'}];
+  const history=[{id:'b1',title:'連絡のテスト',body:'1行目\n2行目',tag_ids:['t1'],recipient_count:3,sent_count:3,failed_count:0,created_at:'2026-11-02T03:18:03Z',sent_at:'2026-11-02T03:18:05Z',recipients:null}];
   vi.stubGlobal('fetch',vi.fn().mockResolvedValue({ok:true,json:async()=>({...data,tags,history})}));
   render(<InitialUrlView search={window.location.search}><LineManager/></InitialUrlView>);
   fireEvent.click(await screen.findByText('連絡のテスト'));
@@ -150,6 +150,22 @@ it('一斉送信の記録は行を押すと送った文と相手を小窓で見�
   expect(dialog.getByText('研修')).toBeTruthy();
   expect(dialog.getByText('3人（送信済 3・失敗 0）')).toBeTruthy();
   expect(dialog.getByText('送信済み')).toBeTruthy();
+  expect(dialog.getByText('記録なし（2026年12月10日より前の送信）')).toBeInTheDocument();
+});
+it('送信履歴で送った時点の名前と失敗を表示し、失敗した人を先頭に並べる', async () => {
+  const history = [{
+    id: 'b2', title: '送信結果', body: '本文', tag_ids: [], recipient_count: 2, sent_count: 1, failed_count: 1,
+    sent_at: '2026-12-10T03:18:05Z', recipients: [
+      { employee_id: '1', name: '山田', ok: true },
+      { employee_id: '2', name: '佐藤', ok: false },
+    ],
+  }];
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ...data, history }) }));
+  render(<InitialUrlView search="?tab=broadcast"><LineManager /></InitialUrlView>);
+  fireEvent.click(await screen.findByText('送信結果'));
+  const dialog = within(screen.getByRole('dialog', { name: '送信結果' }));
+  expect(dialog.getByText('送った人')).toBeInTheDocument();
+  expect(dialog.getByText('佐藤（失敗）').nextElementSibling).toBe(dialog.getByText('山田'));
 });
 it('一斉送信の定型文ボタンで題名・文・絞り込みが入る',async()=>{
   window.history.replaceState(null,'','/?tab=broadcast');

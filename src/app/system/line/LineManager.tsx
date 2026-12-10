@@ -1,5 +1,6 @@
 'use client';
 import { BroadcastImageFields, BroadcastImagePreviews } from './BroadcastImageFields';
+import BroadcastRecipients, { RecipientNames } from './BroadcastRecipients';
 import type { BroadcastImage } from '@/lib/line/broadcast-images';
 import ScheduledBroadcasts, { ScheduleMode } from './ScheduledBroadcasts';
 import type { ScheduledBroadcast } from '@/lib/line/scheduled';
@@ -18,7 +19,7 @@ import DataTable, { type DataColumn } from '../_components/DataTable/DataTable';
 import BoxSelect from '../_components/BoxSelect/BoxSelect';
 import Modal from '../_components/Modal/Modal';
 import { FormRow, TextField, TextArea, SelectField, SubmitButton, ResultMessage, formStyles , ActionButton, ActionRow, StatusBadge, FixedValue } from '../forms/_components/form-kit';
-import { chooseGreeting, kindLabels, statusOf, type Employee, type Greeting, type Tag, type Member } from '@/lib/line/tags';
+import { chooseGreeting, kindLabels, statusOf, type BroadcastRecipient, type Employee, type Greeting, type Tag, type Member } from '@/lib/line/tags';
 import HeaderViewToggle from '../_components/HeaderViewToggle';
 import RichMenuSettings from './RichMenuSettings';
 import ContactSettings from './ContactSettings';
@@ -27,7 +28,7 @@ import { type Contact, type MenuGroup } from '@/lib/line/richmenu';
 import type { BroadcastTemplate } from '@/lib/line/broadcast-template';
 import { useSystemView, SystemViewButton } from '../_components/ViewPermissionButton/SystemViewContext';
 type MenuRow={group_key:MenuGroup;richmenu_id:string;created_at:string;applied_at:string|null};
-type History={id:string;images?:BroadcastImage[];title:string;body:string;tag_ids:string[]|null;recipient_count:number;sent_count:number;failed_count:number;created_at:string;sent_at:string|null};
+type History={id:string;images?:BroadcastImage[];title:string;body:string;tag_ids:string[]|null;recipient_count:number;sent_count:number;failed_count:number;created_at:string;sent_at:string|null;recipients?:BroadcastRecipient[]|null};
 type Data={scheduled?:ScheduledBroadcast[];templates:BroadcastTemplate[];contacts:Contact[];menus:MenuRow[];tags:Tag[];members:Member[];employees:Employee[];greetings:Greeting[];history:History[];updatedAt:string};
 type Preview={people:Employee[];remaining:number|null;id:string;expires:number;signature:string};
 const emptyGreeting: Greeting={id:'',employment_tag_id:null,business_tag_id:null,body:'',enabled:true};
@@ -123,10 +124,10 @@ if((payload as {action?:string}).action!=='preview'&&!((payload as {action?:stri
     </Modal>}
     {tagEdit&&<Modal title="タグの編集" onClose={()=>setTagEdit(undefined)} actions={<SubmitButton busy={busy} onClick={async()=>{if(await act({action:'tag',...tagEdit}))setTagEdit(undefined);}}>保存</SubmitButton>}><label>タグの名前<span className="garden-required" aria-hidden="true">＊</span><TextField required aria-label="タグの名前" maxLength={100} value={tagEdit.name} onChange={e=>setTagEdit({...tagEdit,name:e.target.value})}/></label></Modal>}
     {testId&&<Modal title="試し送信" onClose={()=>setTestId(undefined)} actions={<SubmitButton busy={busy} onClick={async()=>{const id=testId;setTestId(undefined);await act({action:'test',id,confirm:true});}}>送信する</SubmitButton>}><p>自分のLINEに送ります。送信数に1通数えます。</p></Modal>}
-    {sentView&&<Modal title={sentView.title} onClose={()=>setSentView(undefined)}><FormRow label="日時"><FixedValue>{new Date(sentView.sent_at??sentView.created_at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})}</FixedValue></FormRow><FormRow label="送信先"><FixedValue>{(sentView.tag_ids||[]).map(id=>data?.tags.find(t=>t.id===id)?.name).filter(Boolean).join('、')||'全員'}</FixedValue></FormRow><FormRow label="人数"><FixedValue>{sentView.recipient_count}人（送信済 {sentView.sent_count}・失敗 {sentView.failed_count}）</FixedValue></FormRow><FormRow label="状態"><FixedValue>送信済み</FixedValue></FormRow><FormRow label="送信内容"><FixedValue><span style={{whiteSpace:'pre-wrap'}}>{sentView.body}</span></FixedValue></FormRow><BroadcastImagePreviews images={sentView.images}/></Modal>}
+    {sentView&&<Modal title={sentView.title} onClose={()=>setSentView(undefined)}><FormRow label="日時"><FixedValue>{new Date(sentView.sent_at??sentView.created_at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})}</FixedValue></FormRow><FormRow label="送信先"><FixedValue>{(sentView.tag_ids||[]).map(id=>data?.tags.find(t=>t.id===id)?.name).filter(Boolean).join('、')||'全員'}</FixedValue></FormRow><FormRow label="人数"><FixedValue>{sentView.recipient_count}人（送信済 {sentView.sent_count}・失敗 {sentView.failed_count}）</FixedValue></FormRow><BroadcastRecipients people={sentView.recipients}/><FormRow label="状態"><FixedValue>送信済み</FixedValue></FormRow><FormRow label="送信内容"><FixedValue><span style={{whiteSpace:'pre-wrap'}}>{sentView.body}</span></FixedValue></FormRow><BroadcastImagePreviews images={sentView.images}/></Modal>}
     {preview&&<Modal title="送信の確認" onClose={()=>setPreview(undefined)} actions={<SubmitButton busy={busy} onClick={async()=>{const p=preview;setPreview(undefined);setSendState({phase:'sending',count:p.people.length});const result=await act({action:'send',tagIds:recipientTags,title,body,images,id:p.id,expires:p.expires,signature:p.signature});if(!result){setSendState(null);return;}
       // 送れたら次の送信と混ざらないよう、絞り込み・題名・送信内容を空に戻す
-      setRecipientTags([]);setTitle('');setBody('');setImages([]);setSendState({phase:'done',sent:result.sent??0,failed:result.failed??0});if(!result.failed)window.setTimeout(()=>setSendState(null),1800);}}>送信する</SubmitButton>}><FormRow label="人数"><FixedValue>{preview.people.length}人（今月の残り {preview.remaining===null?'上限なし':`${preview.remaining}通`}）</FixedValue></FormRow><FormRow label="送信先"><FixedValue><span style={{display:'flex',flexWrap:'wrap',gap:6}}>{preview.people.map((e,i)=><span key={i} style={{padding:'2px 10px',border:'1px solid var(--line)',borderRadius:999,fontWeight:400,whiteSpace:'nowrap'}}>{e.name}</span>)}</span></FixedValue></FormRow><FormRow label="題名"><FixedValue>{title}</FixedValue></FormRow><FormRow label="送信内容"><FixedValue><span style={{whiteSpace:'pre-wrap'}}>{body}</span></FixedValue></FormRow><BroadcastImagePreviews images={images}/></Modal>}
+      setRecipientTags([]);setTitle('');setBody('');setImages([]);setSendState({phase:'done',sent:result.sent??0,failed:result.failed??0});if(!result.failed)window.setTimeout(()=>setSendState(null),1800);}}>送信する</SubmitButton>}><FormRow label="人数"><FixedValue>{preview.people.length}人（今月の残り {preview.remaining===null?'上限なし':`${preview.remaining}通`}）</FixedValue></FormRow><FormRow label="送信先"><FixedValue><RecipientNames people={preview.people}/></FixedValue></FormRow><FormRow label="題名"><FixedValue>{title}</FixedValue></FormRow><FormRow label="送信内容"><FixedValue><span style={{whiteSpace:'pre-wrap'}}>{body}</span></FixedValue></FormRow><BroadcastImagePreviews images={images}/></Modal>}
     <LineSendOverlay state={sendState} onClose={()=>setSendState(null)}/>
   </main>;
 }

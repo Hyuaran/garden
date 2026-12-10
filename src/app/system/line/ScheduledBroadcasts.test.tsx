@@ -72,5 +72,19 @@ it('失敗した予約は理由を表示し、0件なら一覧を出さない', 
     schedule_status: 'failed', schedule_error: '今月の残り通数が足りません。' }] }} busy={false} act={vi.fn()} />);
   expect(screen.getByText('送信できませんでした：今月の残り通数が足りません。')).toBeInTheDocument();
   rerender(<ScheduledBroadcasts data={data} busy={false} act={vi.fn()} />);
-  expect(screen.queryByText(/送信予定（/)).toBeNull();
+  expect(screen.queryByRole('heading')).toBeNull();
+});
+
+it('完了した予約は詳細で送った人を表示する', () => {
+  const completed: ScheduledBroadcast = {
+    ...row, schedule_status: null, sent_at: row.scheduled_at,
+    recipients: [{ employee_id: '1', name: '山田', ok: true }, { employee_id: '2', name: '佐藤', ok: false }],
+  };
+  render(<ScheduledBroadcasts data={{ ...data, scheduled: [completed] }} busy={false} act={vi.fn()} />);
+  expect(screen.getByText('送信済み')).toBeInTheDocument();
+  fireEvent.click(screen.getByText(row.title));
+  const dialog = within(screen.getByRole('dialog', { name: row.title }));
+  expect(dialog.getByText('送った人')).toBeInTheDocument();
+  expect(dialog.getByText('佐藤（失敗）').nextElementSibling).toBe(dialog.getByText('山田'));
+  expect(dialog.queryByRole('button', { name: '保存' })).toBeNull();
 });

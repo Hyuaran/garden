@@ -1,4 +1,5 @@
 import type { BroadcastImage } from './broadcast-images';
+import type { BroadcastRecipient } from './tags';
 
 export type ScheduledBroadcast = {
   id: string;
@@ -7,7 +8,9 @@ export type ScheduledBroadcast = {
   images?: BroadcastImage[];
   tag_ids: string[];
   scheduled_at: string;
-  schedule_status: 'scheduled' | 'sending' | 'failed';
+  schedule_status: 'scheduled' | 'sending' | 'failed' | null;
+  sent_at?: string | null;
+  recipients?: BroadcastRecipient[] | null;
   schedule_error: string | null;
   created_by: string;
   created_by_name?: string;

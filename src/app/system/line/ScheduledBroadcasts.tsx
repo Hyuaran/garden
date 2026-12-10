@@ -1,6 +1,7 @@
 'use client';
 
 import { BroadcastImageFields, BroadcastImagePreviews } from './BroadcastImageFields';
+import BroadcastRecipients from './BroadcastRecipients';
 import type { BroadcastImage } from '@/lib/line/broadcast-images';
 import { useState } from 'react';
 import { recipients, kindLabels, type Employee, type Tag, type Member } from '@/lib/line/tags';
@@ -132,15 +133,20 @@ export default function ScheduledBroadcasts({ data, busy, act, message }: Pick<P
   const rows = data.scheduled ?? [];
   if (!rows.length) return null;
   return <>
-    <h2>送信予定（{rows.length}件）</h2>
+    <h2>{rows.some(row => row.sent_at) ? '予約送信' : '送信予定'}（{rows.length}件）</h2>
     <DataTable rows={rows} rowKey={row => row.id} onRowClick={setEdit}
       searchText={row => row.title} defaultSort={{ id: 'date', direction: 'asc' }} columns={[
       { id: 'date', label: '送信日時', type: 'text', value: row => scheduleDateLabel(row.scheduled_at, true) },
       { id: 'title', label: '題名', type: 'text', value: row => row.title },
       { id: 'tags', label: '送信先', type: 'text', value: row => row.tag_ids.map(id => data.tags.find(tag => tag.id === id)?.name).filter(Boolean).join('、') || '全員' },
       { id: 'creator', label: '予約した人', type: 'text', value: row => row.created_by_name ?? '不明' },
-      { id: 'state', label: '状態', type: 'text', value: row => row.schedule_status === 'failed' ? `送信できませんでした：${row.schedule_error}` : row.schedule_status === 'sending' ? '送信中' : '送信予定' },
+      { id: 'state', label: '状態', type: 'text', value: row => row.sent_at ? '送信済み' : row.schedule_status === 'failed' ? `送信できませんでした：${row.schedule_error}` : row.schedule_status === 'sending' ? '送信中' : '送信予定' },
     ]} />
-    {edit && <ScheduleEditor row={edit} tags={data.tags} busy={busy} act={act} message={message} onClose={() => setEdit(undefined)} />}
+    {edit?.sent_at ? <Modal title={edit.title} onClose={() => setEdit(undefined)}>
+      <FormRow label="送信日時"><FixedValue>{scheduleDateLabel(edit.sent_at, true)}</FixedValue></FormRow>
+      <BroadcastRecipients people={edit.recipients} />
+      <FormRow label="送信内容"><FixedValue><span style={{ whiteSpace: 'pre-wrap' }}>{edit.body}</span></FixedValue></FormRow>
+      <BroadcastImagePreviews images={edit.images} />
+    </Modal> : edit && <ScheduleEditor row={edit} tags={data.tags} busy={busy} act={act} message={message} onClose={() => setEdit(undefined)} />}
   </>;
 }

@@ -2,10 +2,11 @@ import { loadScheduledBroadcasts, manageSchedule } from '@/lib/line/scheduled.se
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { checked, loadLineData, requireLineAdmin } from '@/lib/line/tags.server';
-import { chunks, personalize, recipients } from '@/lib/line/tags';
+import { personalize, recipients } from '@/lib/line/tags';
+import { sendBroadcastRecipients } from '@/lib/line/broadcast-recipients.server';
 import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { beginBroadcastImageUpload, finishBroadcastImageUpload, validateBroadcastImages } from '@/lib/line/broadcast-images.server';
-import { broadcastMessages, getLineStaffQuota, pushLineStaff, pushLineStaffMessages } from '@/lib/line/staff-client';
+import { broadcastMessages, getLineStaffQuota, pushLineStaff } from '@/lib/line/staff-client';
 import { applyRichMenus, loadMenuSettings, syncRichMenus } from '@/lib/line/richmenu.server';
 import { validContactUrl, roleLabels } from '@/lib/line/richmenu';
 import { statusOf } from '@/lib/line/tags';
@@ -154,11 +155,10 @@ export async function POST(request:Request) {
       if(Date.now()>Number(b.expires)||expected.length!==supplied.length||!timingSafeEqual(expected,supplied)) throw new Error('送る人をもう一度確認してください。');
       const claim=checked(await db.from('system_line_broadcast').update({sent_at:new Date().toISOString()}).eq('id',b.id).eq('created_by',admin.employee_id).is('sent_at',null).is('scheduled_at',null).select('id'));
       if(!claim.data?.length) throw new Error('この送信はすでに処理されています。');
-      let sent=0,failed=0;
       const messages=broadcastMessages(b.body,images);
-      for(const batch of chunks(ids)) { try { await pushLineStaffMessages(batch,messages); sent+=batch.length; } catch { failed+=batch.length; } }
-      checked(await db.from('system_line_broadcast').update({sent_count:sent,failed_count:failed}).eq('id',b.id));
-      return NextResponse.json({sent,failed});
+      const result=await sendBroadcastRecipients(people,ids,messages);
+      checked(await db.from('system_line_broadcast').update(result).eq('id',b.id));
+      return NextResponse.json({sent:result.sent_count,failed:result.failed_count});
     } else throw new Error('操作を確認してください。');
     return NextResponse.json({ok:true});
   } catch(e) { return NextResponse.json({error:e instanceof Error?(e.message.startsWith('line_staff:')?'LINE の更新に失敗しました。保存された内容を確認して、もう一度反映してください。':e.message):'処理に失敗しました。'}, {status:400}); }

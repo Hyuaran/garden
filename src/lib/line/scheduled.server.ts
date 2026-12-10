@@ -1,16 +1,22 @@
 import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { checked, loadLineData } from './tags.server';
-import { chunks, recipients } from './tags';
+import { recipients } from './tags';
+import { sendBroadcastRecipients } from './broadcast-recipients.server';
 import { validateBroadcastImages } from './broadcast-images.server';
-import { broadcastMessages, getLineStaffQuota, pushLineStaffMessages } from './staff-client';
+import { broadcastMessages, getLineStaffQuota } from './staff-client';
 import { sendGardenNotice } from '@/lib/relay/monitor.server';
 import { validateScheduledAt, type ScheduledBroadcast } from './scheduled';
 
 export async function loadScheduledBroadcasts() {
   const db = getSupabaseAdmin();
-  const rows = checked(await db.from('system_line_broadcast').select('*')
-    .in('schedule_status', ['scheduled', 'sending', 'failed'])
-    .order('scheduled_at')).data as ScheduledBroadcast[];
+  const [pending, completed] = await Promise.all([
+    db.from('system_line_broadcast').select('*')
+      .in('schedule_status', ['scheduled', 'sending', 'failed']).order('scheduled_at'),
+    db.from('system_line_broadcast').select('*')
+      .not('scheduled_at', 'is', null).not('sent_at', 'is', null)
+      .order('sent_at', { ascending: false }).limit(100),
+  ]);
+  const rows = [...(checked(pending).data ?? []), ...(checked(completed).data ?? [])] as ScheduledBroadcast[];
   const ids = [...new Set(rows.map(row => row.created_by))];
   const people = ids.length
     ? checked(await db.from('root_employees').select('employee_id,name').in('employee_id', ids)).data ?? []
@@ -111,19 +117,11 @@ export async function runScheduledBroadcasts(now = new Date()) {
       if (quota.remaining !== null && quota.remaining < ids.length) {
         throw new Error('今月の残り通数が足りません。');
       }
-      let sent = 0;
-      let failed = 0;
-      for (const batch of chunks(ids)) {
-        try {
-          await pushLineStaffMessages(batch, messages);
-          sent += batch.length;
-        } catch {
-          failed += batch.length;
-        }
-      }
+      const result = await sendBroadcastRecipients(people, ids, messages);
+      const failed = result.failed_count;
       checked(await db.from('system_line_broadcast').update({
         sent_at: new Date().toISOString(), recipient_count: ids.length,
-        sent_count: sent, failed_count: failed, schedule_status: null,
+        ...result, schedule_status: null,
         schedule_error: failed ? `${failed}人への送信に失敗しました。` : null,
         updated_at: new Date().toISOString(),
       }).eq('id', row.id).eq('schedule_status', 'sending'));

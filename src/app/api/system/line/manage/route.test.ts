@@ -62,8 +62,10 @@ it('残り通数が足りなければ確認を止める',async()=>{
 });
 it('確認した人に500人ずつ送り、同じ確認からは二度送らない',async()=>{
  mocks.admin.mockResolvedValue({employee_id:'admin'});
- const employees=Array.from({length:1001},(_,i)=>({employee_id:String(i),line_user_id:`U${i}`,is_active:true}));
- mocks.load.mockResolvedValue({employees,tags:[],members:[]});mocks.push.mockResolvedValue(undefined);
+ const employees=Array.from({length:1001},(_,i)=>({employee_id:String(i),name:`社員${i}`,line_user_id:`U${i}`,is_active:true}));
+ const shared={...employees[999],employee_id:'shared',name:'同じLINEの社員'};
+ mocks.load.mockResolvedValue({employees:[...employees,shared],tags:[],members:[]});
+ mocks.push.mockResolvedValueOnce(undefined).mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('failure'));
  let claimed=false; const updates:object[]=[];
  mocks.db.mockReturnValue({from:()=>({update:(row:object)=>{updates.push(row);const query={eq:()=>query,is:()=>query,select:async()=>{const data=claimed?[]:[{id:'draft'}];claimed=true;return {data,error:null};},then:(resolve:(r:object)=>void)=>resolve({data:null,error:null})};return query;}})});
  const expires=Date.now()+60000;const content=JSON.stringify({ids:employees.map(e=>e.line_user_id).sort(),title:'題',body:'文',tagIds:[],actor:'admin',images:[]});
@@ -71,7 +73,10 @@ it('確認した人に500人ずつ送り、同じ確認からは二度送らな�
  const body={action:'send',title:'題',body:'文',tagIds:[],id:'draft',expires,signature};
  expect((await POST(request(body))).status).toBe(200);
  expect(mocks.push.mock.calls.map(c=>c[0].length)).toEqual([500,500,1]);
- expect(updates).toContainEqual({sent_count:1001,failed_count:0});
+ expect(mocks.push.mock.calls[2][0]).toEqual(['U999']);
+ expect(updates[1]).toEqual({sent_count:1000,failed_count:1,recipients:[...employees,shared].map(({employee_id,name,line_user_id})=>({
+  employee_id,name,ok:line_user_id!=='U999',
+ }))});
  expect((await POST(request(body))).status).toBe(400);expect(mocks.push).toHaveBeenCalledTimes(3);
 });
 

@@ -81,10 +81,16 @@ it.each(['zero', 'quota'])('0人・残り通数不足は送らず失敗にして
 });
 it('一部失敗は結果と送信日時を保存して1回知らせる', async () => {
   rows[0].tag_ids = [];
-  mocks.load.mockResolvedValue({ employees: Array.from({ length: 501 }, (_, index) => person(String(index))), tags: [], members: [] });
+  const employees = Array.from({ length: 501 }, (_, index) => person(String(index)));
+  employees.push({ ...person('shared'), name: '同じLINEの社員', line_user_id: 'U500' });
+  mocks.load.mockResolvedValue({ employees, tags: [], members: [] });
   mocks.push.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('failure'));
   await run();
   expect(rows[0]).toMatchObject({ sent_count: 500, failed_count: 1, schedule_status: null });
+  expect(mocks.push.mock.calls[1][0]).toEqual(['U500']);
+  expect(rows[0].recipients).toEqual(employees.map(({ employee_id, name, line_user_id }) => ({
+    employee_id, name, ok: line_user_id !== 'U500',
+  })));
   expect(rows[0].sent_at).toBeTruthy();
   expect(mocks.notice).toHaveBeenCalledTimes(1);
 });
