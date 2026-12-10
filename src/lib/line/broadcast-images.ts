@@ -1,5 +1,4 @@
 export type BroadcastImage = { url: string; previewUrl: string };
-export type BroadcastOrder = { images: BroadcastImage[]; text_position: number };
 
 export function validateTextPosition(value: unknown, imageCount: number): number {
   if (value === undefined) return 0;

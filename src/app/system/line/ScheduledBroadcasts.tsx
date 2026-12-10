@@ -1,8 +1,8 @@
 'use client';
 
-import { BroadcastImageFields, BroadcastContent } from './BroadcastImageFields';
+import { BroadcastMessageFields, BroadcastContent, BroadcastTitle, type DraftMessage } from './BroadcastImageFields';
 import BroadcastRecipients from './BroadcastRecipients';
-import type { BroadcastImage } from '@/lib/line/broadcast-images';
+import { storedBroadcastMessages, validateBroadcastContent } from '@/lib/line/broadcast-messages';
 import { useState } from 'react';
 import { recipients, kindLabels, type Employee, type Tag, type Member } from '@/lib/line/tags';
 import { scheduleTimes, scheduleDateLabel, validateScheduledAt, type ScheduledBroadcast } from '@/lib/line/scheduled';
@@ -11,10 +11,10 @@ import DoneOverlay from '../_components/DoneOverlay/DoneOverlay';
 import RowActionButton from '../_components/RowActionButton/RowActionButton';
 import DataTable from '../_components/DataTable/DataTable';
 import BoxSelect from '../_components/BoxSelect/BoxSelect';
-import { RadioGroup, FormRow, TextField, TextArea, SelectField, SubmitButton, FixedValue, ResultMessage } from '../forms/_components/form-kit';
+import { RadioGroup, FormRow, TextField, SelectField, SubmitButton, FixedValue, ResultMessage } from '../forms/_components/form-kit';
 import styles from './ScheduledBroadcasts.module.css';
 
-type Draft = { title: string; body: string; tagIds: string[]; images?: BroadcastImage[]; text_position?: number };
+type Draft = { title: string; tagIds: string[]; messages: DraftMessage[] };
 type Props = {
   draft: Draft;
   data: { tags: Tag[]; employees: Employee[]; members: Member[]; scheduled?: ScheduledBroadcast[] };
@@ -46,7 +46,7 @@ export function ScheduleEditor({ row, tags, busy, act, onClose, message }: {
   message?: string;
   act: Props['act']; onClose: () => void;
 }) {
-  const [draft, setDraft] = useState({ title: row.title, body: row.body, tagIds: row.tag_ids, images: row.images ?? [], text_position: row.text_position ?? 0 });
+  const [draft, setDraft] = useState<Draft>(() => ({ title: row.title, tagIds: row.tag_ids, messages: storedBroadcastMessages(row) }));
   const [uploading, setUploading] = useState(false);
   const [date, setDate] = useState(new Date(new Date(row.scheduled_at).getTime() + 9 * 3600_000).toISOString().slice(0, 16));
   const [cancel, setCancel] = useState(false);
@@ -57,6 +57,8 @@ export function ScheduleEditor({ row, tags, busy, act, onClose, message }: {
       <RowActionButton kind="delete" label="予約を取り消す" disabled={busy || locked || uploading} onClick={() => setCancel(true)} />
       <SubmitButton busy={busy} disabled={locked || uploading} onClick={async () => {
         try {
+          setError('');
+          validateBroadcastContent(draft.messages);
           const scheduledAt = validateScheduledAt(`${date}:00+09:00`);
           if (await act({ action: 'scheduleUpdate', id: row.id, ...draft, scheduledAt })) onClose();
         } catch (cause) { setError((cause as Error).message); }
@@ -67,9 +69,8 @@ export function ScheduleEditor({ row, tags, busy, act, onClose, message }: {
       {locked && <p>送信中のため変更できません。</p>}
       {row.schedule_error && <p>送信できませんでした：{row.schedule_error}</p>}
       <FormRow label="題名"><TextField aria-label="予約の題名" maxLength={200} value={draft.title} onChange={event => setDraft({ ...draft, title: event.target.value })} /></FormRow>
-      <FormRow label="送信内容"><TextArea aria-label="予約の送信内容" maxLength={5000} value={draft.body} onChange={event => setDraft({ ...draft, body: event.target.value })} /></FormRow>
-      <BroadcastImageFields body={draft.body} images={draft.images} text_position={draft.text_position} uploading={uploading} onUploading={setUploading} disabled={busy || locked}
-        onChange={order => setDraft(current => ({ ...current, ...order }))} />
+      <BroadcastMessageFields messages={draft.messages} uploading={uploading} onUploading={setUploading} disabled={busy || locked}
+        onError={setError} onChange={messages => setDraft(current => ({ ...current, messages }))} />
       <FormRow label="絞り込み"><BoxSelect label="予約の絞り込み" value={draft.tagIds} options={tags.map(tag => ({ value: tag.id, label: `${kindLabels[tag.kind]}：${tag.name}` }))} onChange={tagIds => setDraft({ ...draft, tagIds })} /></FormRow>
       <FormRow label="送信日時"><DateFields value={date} onChange={setDate} /></FormRow>
       <p>指定の時刻から最大5分ほど遅れて送信されます。</p>
@@ -103,7 +104,8 @@ export function ScheduleMode({ draft, data, busy, enabled, onModeChange, onReset
     </FormRow>}
     {enabled && <SubmitButton busy={busy} onClick={() => {
       try {
-        if (!draft.title.trim() || !draft.body.trim()) throw new Error('題名・送信内容を入力してください。');
+        if (!draft.title.trim()) throw new Error('題名・送信内容を入力してください。');
+        validateBroadcastContent(draft.messages);
         setConfirm(validateScheduledAt(`${date}:00+09:00`));
       } catch (cause) { onError((cause as Error).message); }
     }}>予約する</SubmitButton>}
@@ -121,7 +123,7 @@ export function ScheduleMode({ draft, data, busy, enabled, onModeChange, onReset
       <FormRow label="人数"><FixedValue>送信する時点の人に送ります。今の時点で{people.length}人</FixedValue></FormRow>
       <FormRow label="送信先"><FixedValue>{draft.tagIds.map(id => data.tags.find(tag => tag.id === id)?.name).filter(Boolean).join('、') || '全員'}</FixedValue></FormRow>
       <FormRow label="題名"><FixedValue>{draft.title}</FixedValue></FormRow>
-      <BroadcastContent body={draft.body} images={draft.images} text_position={draft.text_position} />
+      <BroadcastContent messages={draft.messages} />
     </Modal>}
     {done && <DoneOverlay title={done} />}
   </>;
@@ -134,9 +136,9 @@ export default function ScheduledBroadcasts({ data, busy, act, message }: Pick<P
   return <>
     <h2>{rows.some(row => row.sent_at) ? '予約送信' : '送信予定'}（{rows.length}件）</h2>
     <DataTable rows={rows} rowKey={row => row.id} onRowClick={setEdit}
-      searchText={row => row.title} defaultSort={{ id: 'date', direction: 'asc' }} columns={[
+      searchText={row => row.title + " " + row.body} defaultSort={{ id: 'date', direction: 'asc' }} columns={[
       { id: 'date', label: '送信日時', type: 'text', value: row => scheduleDateLabel(row.scheduled_at, true) },
-      { id: 'title', label: '題名', type: 'text', value: row => row.title },
+      { id: 'title', label: '題名', type: 'text', value: row => row.title, render: row => <BroadcastTitle title={row.title} body={row.body} /> },
       { id: 'tags', label: '送信先', type: 'text', value: row => row.tag_ids.map(id => data.tags.find(tag => tag.id === id)?.name).filter(Boolean).join('、') || '全員' },
       { id: 'creator', label: '予約した人', type: 'text', value: row => row.created_by_name ?? '不明' },
       { id: 'state', label: '状態', type: 'text', value: row => row.sent_at ? '送信済み' : row.schedule_status === 'failed' ? `送信できませんでした：${row.schedule_error}` : row.schedule_status === 'sending' ? '送信中' : '送信予定' },
@@ -144,7 +146,7 @@ export default function ScheduledBroadcasts({ data, busy, act, message }: Pick<P
     {edit?.sent_at ? <Modal title={edit.title} onClose={() => setEdit(undefined)}>
       <FormRow label="送信日時"><FixedValue>{scheduleDateLabel(edit.sent_at, true)}</FixedValue></FormRow>
       <BroadcastRecipients people={edit.recipients} />
-      <BroadcastContent body={edit.body} images={edit.images} text_position={edit.text_position} />
+      <BroadcastContent messages={storedBroadcastMessages(edit)} />
     </Modal> : edit && <ScheduleEditor row={edit} tags={data.tags} busy={busy} act={act} message={message} onClose={() => setEdit(undefined)} />}
   </>;
 }

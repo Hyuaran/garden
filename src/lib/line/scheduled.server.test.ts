@@ -120,7 +120,7 @@ it('予約と変更で画像と文章の位置を保存し、cronで保存した
   rows = [];
   const draft = { title: 'title', body: 'body', tagIds: [], scheduledAt: '2026-11-05T09:00:00+09:00' };
   await manageSchedule({ action: 'schedule', ...draft, images: [image], text_position: 1 }, 'actor');
-  expect(rows[0]).toMatchObject({ images: [image], text_position: 1 });
+  expect(rows[0]).toMatchObject({ messages: null, images: [image], text_position: 1 });
   const updated = { ...image, url: base + '.jpg' };
   await manageSchedule({ action: 'scheduleUpdate', id: 'inserted', ...draft, images: [updated, image], text_position: 1 }, 'actor');
   expect(rows[0]).toMatchObject({ images: [updated, image], text_position: 1 });
@@ -131,6 +131,38 @@ it('予約と変更で画像と文章の位置を保存し、cronで保存した
     { type: 'image', originalContentUrl: updated.url, previewImageUrl: updated.previewUrl },
     { type: 'text', text: 'body' },
     { type: 'image', originalContentUrl: image.url, previewImageUrl: image.previewUrl },
+  ]);
+});
+
+it('新規予約と変更でカードを保存し、cronで差し込み後も同じ順で送る', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-11-04T00:00:00Z'));
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://example.supabase.co');
+  const image = (suffix: number) => {
+    const base = 'https://example.supabase.co/storage/v1/object/public/line-images/broadcast/00000000-0000-4000-8000-00000000000' + suffix;
+    return { url: base + '.png', previewUrl: base + '_preview.jpg' };
+  };
+  const first = image(1);
+  const second = image(2);
+  const messages = [
+    { type: 'image', ...first },
+    { type: 'text', text: '{名前}さんへ' },
+    { type: 'image', ...second },
+    { type: 'text', text: '確認をお願いします、{名前}さん' },
+  ];
+  const draft = { title: 'title', tagIds: [], scheduledAt: '2026-11-05T09:00:00+09:00' };
+  rows = [];
+  await manageSchedule({ action: 'schedule', ...draft, messages: [...messages].reverse() }, 'actor');
+  expect(rows[0]).toMatchObject({ messages: [...messages].reverse(), images: [second, first] });
+  await manageSchedule({ action: 'scheduleUpdate', id: 'inserted', ...draft, messages }, 'actor');
+  expect(rows[0]).toMatchObject({ messages, body: '{名前}さんへ\n\n確認をお願いします、{名前}さん', images: [first, second] });
+  mocks.load.mockResolvedValue({ employees: [{ ...person('new'), name: '山田 花子' }], tags: [], members: [] });
+  await runScheduledBroadcasts(new Date('2026-11-05T01:00:00Z'));
+  expect(mocks.push).toHaveBeenCalledWith(['Unew'], [
+    { type: 'image', originalContentUrl: first.url, previewImageUrl: first.previewUrl },
+    { type: 'text', text: '山田さんへ' },
+    { type: 'image', originalContentUrl: second.url, previewImageUrl: second.previewUrl },
+    { type: 'text', text: '確認をお願いします、山田さん' },
   ]);
 });
 

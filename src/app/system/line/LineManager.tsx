@@ -1,7 +1,7 @@
 'use client';
-import { BroadcastImageFields, BroadcastContent } from './BroadcastImageFields';
+import { BroadcastMessageFields, BroadcastContent, BroadcastTitle, type DraftMessage } from './BroadcastImageFields';
 import BroadcastRecipients, { RecipientNames } from './BroadcastRecipients';
-import type { BroadcastImage, BroadcastOrder } from '@/lib/line/broadcast-images';
+import { BROADCAST_LIMIT_NOTICE, BROADCAST_MESSAGE_LIMIT, storedBroadcastMessages, validateBroadcastContent, type BroadcastContentRow } from '@/lib/line/broadcast-messages';
 import ScheduledBroadcasts, { ScheduleMode } from './ScheduledBroadcasts';
 import type { ScheduledBroadcast } from '@/lib/line/scheduled';
 import { useStoredView } from "@/lib/ui/useStoredView";
@@ -28,7 +28,7 @@ import { type Contact, type MenuGroup } from '@/lib/line/richmenu';
 import type { BroadcastTemplate } from '@/lib/line/broadcast-template';
 import { useSystemView, SystemViewButton } from '../_components/ViewPermissionButton/SystemViewContext';
 type MenuRow={group_key:MenuGroup;richmenu_id:string;created_at:string;applied_at:string|null};
-type History={id:string;images?:BroadcastImage[];text_position?:number;title:string;body:string;tag_ids:string[]|null;recipient_count:number;sent_count:number;failed_count:number;created_at:string;sent_at:string|null;recipients?:BroadcastRecipient[]|null};
+type History=BroadcastContentRow & {id:string;title:string;tag_ids:string[]|null;recipient_count:number;sent_count:number;failed_count:number;created_at:string;sent_at:string|null;recipients?:BroadcastRecipient[]|null};
 type Data={scheduled?:ScheduledBroadcast[];templates:BroadcastTemplate[];contacts:Contact[];menus:MenuRow[];tags:Tag[];members:Member[];employees:Employee[];greetings:Greeting[];history:History[];updatedAt:string};
 type Preview={people:Employee[];remaining:number|null;id:string;expires:number;signature:string};
 const emptyGreeting: Greeting={id:'',employment_tag_id:null,business_tag_id:null,body:'',enabled:true};
@@ -38,7 +38,7 @@ const doneMessage=(action?:string)=>DONE_MESSAGES[action??'']??'保存しまし�
 export default function LineManager() {
   const { allowedTab } = useSystemView();
   const allowed = (key:string) => allowedTab(key==='people'?'tags':key);
-  const [order, setOrder] = useState<BroadcastOrder>({ images: [], text_position: 0 });
+  const [messages, setMessages] = useState<DraftMessage[]>([{ type: 'text', text: '' }]);
   const [uploading, setUploading] = useState(false);
   const [scheduleMode, setScheduleMode] = useState(false);
   const [templateEdit,setTemplateEdit]=useState<BroadcastTemplate>();
@@ -48,7 +48,8 @@ export default function LineManager() {
   const [data,setData]=useState<Data>(); const [tab,setTab]=useUrlTab<string>('people', key=>['people','greeting','broadcast','richmenu','contacts','groups'].includes(key)); const [recipientTags,setRecipientTags]=useState<string[]>([]);
   const [message,setMessage]=useState(''); const [busy,setBusy]=useState(false); const [edit,setEdit]=useState<Greeting>();
   const [person,setPerson]=useState<Employee>(); const [tagEdit,setTagEdit]=useState<{id?:string;kind:'free'|'business';name:string}>(); const [testId,setTestId]=useState<string>();
-  const [title,setTitle]=useState(''); const [body,setBody]=useState(''); const [preview,setPreview]=useState<Preview>(); const [sentView,setSentView]=useState<History>(); const [messageOk,setMessageOk]=useState(false); const [sendState,setSendState]=useState<LineSendState|null>(null);
+  const [title,setTitle]=useState(''); const [preview,setPreview]=useState<Preview>(); const [sentView,setSentView]=useState<History>(); const [messageOk,setMessageOk]=useState(false); const [sendState,setSendState]=useState<LineSendState|null>(null);
+  function showError(text: string) { setMessage(text); setMessageOk(false); }
   const load=useCallback(async()=>{setLoading(true);try{const r=await fetch('/api/system/line/manage',{cache:'no-store'}); const d=await r.json();if(!r.ok)throw new Error(d.error||'一覧を開けませんでした。');setData(d);}finally{setLoading(false);}},[]);
   useEffect(()=>{load().catch(e=>setMessage(e.message));},[load]);
   // 成功の知らせは 4 秒で消す（画面の上に浮かべるので、出ても消えても部品は動かない）
@@ -75,31 +76,26 @@ if((payload as {action?:string}).action!=='preview'&&!((payload as {action?:stri
       {id:'count',label:'送る人数',type:'number',value:g=>data.employees.filter(e=>statusOf(e)!=='退職'&&chooseGreeting(data.greetings,own(e))?.id===g.id).length},
       {id:'state',label:'状態',type:'text',align:'mark',value:g=>g.enabled?'使用中':'使用しない'},
     ]}/>:data.greetings.map(g=><FormRow key={g.id} label={[data.tags.find(t=>t.id===g.employment_tag_id)?.name||'共通',data.tags.find(t=>t.id===g.business_tag_id)?.name].filter(Boolean).join('・')}><p style={{whiteSpace:'pre-wrap'}}>{g.body}</p><p>この文が送られる人の数：{data.employees.filter(e=>statusOf(e)!=='退職'&&chooseGreeting(data.greetings,own(e))?.id===g.id).length}人</p><ActionRow><StatusBadge muted={!g.enabled}>{g.enabled?'使用中':'使用しない'}</StatusBadge><RowActionButton kind="edit" onClick={()=>setEdit({...g})} /><ActionButton onClick={()=>setTestId(g.id)}>自分に試しに送る</ActionButton></ActionRow></FormRow>)}</>}
-    {data&&activeTab==='broadcast'&&<><FormRow label="定型文"><ActionRow>{(data.templates??[]).map(t=><span key={t.id} style={{display:'inline-flex',alignItems:'center',gap:4}}><ActionButton disabled={busy} onClick={()=>{const {ids,missing}=templateTagIds(t,data.tags);setRecipientTags(ids);const now=new Date();setTitle(fillTemplate(t.title,now));setBody(fillTemplate(t.body,now));setPreview(undefined);setMessage(missing.length?`タグ「${missing.join('・')}」が見つからないため、その絞り込みは入っていません。`:'');setMessageOk(false);}}>{t.label}</ActionButton><RowActionButton kind="edit" label={`${t.label}を変更する`} disabled={busy} onClick={()=>{setTemplateEdit({...t});setDeleteTemplate(false);}}/></span>)}<ActionButton disabled={busy} onClick={()=>{setTemplateEdit({id:'',label:'',title:'',body:'',tags:[],sort:0});setDeleteTemplate(false);}}>＋ 定型文を追加</ActionButton></ActionRow></FormRow>{filters}<FormRow required label="1 題名"><TextField required aria-label="題名" value={title} maxLength={200} onChange={e=>{setTitle(e.target.value);setPreview(undefined);}}/></FormRow><FormRow required label="2 送信内容"><TextArea required aria-label="送信内容" value={body} maxLength={5000} onChange={e=>{setBody(e.target.value);setPreview(undefined);}}/></FormRow>
-      <BroadcastImageFields {...order} body={body} uploading={uploading} onUploading={setUploading} disabled={busy || !!preview}
-        onChange={next => { setOrder(next); setPreview(undefined); }} />
+    {data&&activeTab==='broadcast'&&<><FormRow label="定型文"><ActionRow>{(data.templates??[]).map(t=><span key={t.id} style={{display:'inline-flex',alignItems:'center',gap:4}}><ActionButton disabled={busy || uploading || !!preview} onClick={()=>{const firstText=messages.findIndex(card=>card.type==='text');if(firstText===-1&&messages.length===BROADCAST_MESSAGE_LIMIT){showError(BROADCAST_LIMIT_NOTICE);return;}const {ids,missing}=templateTagIds(t,data.tags);setRecipientTags(ids);const now=new Date();setTitle(fillTemplate(t.title,now));const card={type:'text' as const,text:fillTemplate(t.body,now)};setMessages(firstText===-1?[...messages,card]:messages.map((item,index)=>index===firstText?card:item));setPreview(undefined);setMessage(missing.length?`タグ「${missing.join('・')}」が見つからないため、その絞り込みは入っていません。`:'');setMessageOk(false);}}>{t.label}</ActionButton><RowActionButton kind="edit" label={`${t.label}を変更する`} disabled={busy} onClick={()=>{setTemplateEdit({...t});setDeleteTemplate(false);}}/></span>)}<ActionButton disabled={busy} onClick={()=>{setTemplateEdit({id:'',label:'',title:'',body:'',tags:[],sort:0});setDeleteTemplate(false);}}>＋ 定型文を追加</ActionButton></ActionRow></FormRow>{filters}<FormRow required label="1 題名"><TextField required aria-label="題名" value={title} maxLength={200} onChange={e=>{setTitle(e.target.value);setPreview(undefined);}}/></FormRow><BroadcastMessageFields label="2 送信内容" messages={messages} uploading={uploading} onUploading={setUploading}
+        disabled={busy || !!preview} onError={showError} onChange={setMessages} />
       <ScheduleMode
         message={messageOk ? undefined : message}
-        draft={{ title, body, tagIds: recipientTags, ...order }}
+        draft={{ title, messages, tagIds: recipientTags }}
         data={data}
         busy={busy || uploading}
         enabled={scheduleMode}
         onModeChange={setScheduleMode}
         act={act}
-        onError={text => {
-          setMessage(text);
-          setMessageOk(false);
-        }}
+        onError={showError}
         onReset={() => {
           setTitle('');
-          setBody('');
-          setOrder({ images: [], text_position: 0 });
+          setMessages([{ type: 'text', text: '' }]);
           setRecipientTags([]);
         }}
       />
-      {!scheduleMode&&<SubmitButton busy={busy} disabled={uploading} onClick={async()=>{if(!title.trim()||!body.trim()){setMessage('題名・送信内容を入力してください。');setMessageOk(false);return;}const r=await act({action:'preview',tagIds:recipientTags,title,body,...order},false);if(r)setPreview(r);}}>送信する</SubmitButton>}
+      {!scheduleMode&&<SubmitButton busy={busy} disabled={uploading} onClick={async()=>{try{if(!title.trim())throw new Error('題名・送信内容を入力してください。');validateBroadcastContent(messages);}catch(error){showError((error as Error).message);return;}const r=await act({action:'preview',tagIds:recipientTags,title,messages},false);if(r)setPreview(r);}}>送信する</SubmitButton>}
       <ScheduledBroadcasts data={data} busy={busy} act={act} message={messageOk ? undefined : message} />
-      <DataTable loading={loading} emptyText="まだ送っていません。" searchPlaceholder="題名" searchText={r=>r.title} defaultSort={{id:"date",direction:"desc"}} rows={data.history} rowKey={r=>r.id} onRowClick={r=>setSentView(r)} columns={[{id:'title',label:'題名',type:'text',value:r=>r.title},{id:'date',label:'日時',type:'text',align:'fixed',value:r=>new Date(r.sent_at??r.created_at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})},{id:'count',label:'人数',type:'number',value:r=>r.recipient_count},{id:'sent',label:'送信済',type:'number',value:r=>r.sent_count},{id:'failed',label:'失敗',type:'number',value:r=>r.failed_count},{id:'state',label:'状態',type:'text',value:()=>'送信済み'}]}/></>}
+      <DataTable loading={loading} emptyText="まだ送っていません。" searchPlaceholder="題名・送信内容" searchText={r=>r.title+" "+r.body} defaultSort={{id:"date",direction:"desc"}} rows={data.history} rowKey={r=>r.id} onRowClick={r=>setSentView(r)} columns={[{id:'title',label:'題名',type:'text',value:r=>r.title,render:r=><BroadcastTitle title={r.title} body={r.body}/>},{id:'date',label:'日時',type:'text',align:'fixed',value:r=>new Date(r.sent_at??r.created_at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})},{id:'count',label:'人数',type:'number',value:r=>r.recipient_count},{id:'sent',label:'送信済',type:'number',value:r=>r.sent_count},{id:'failed',label:'失敗',type:'number',value:r=>r.failed_count},{id:'state',label:'状態',type:'text',value:()=>'送信済み'}]}/></>}
     {data&&activeTab==='richmenu'&&<RichMenuSettings data={data} busy={busy} act={act}/>}
     {data&&activeTab==='contacts'&&<ContactSettings data={data} busy={busy} act={act}/>}
     {templateEdit&&<Modal title={templateEdit.id?'定型文の変更':'定型文の追加'} onClose={()=>setTemplateEdit(undefined)} actions={<>{templateEdit.id&&<RowActionButton kind="delete" label={`${templateEdit.label||'定型文'}を削除する`} disabled={busy} onClick={()=>setDeleteTemplate(true)}/>}<SubmitButton busy={busy} onClick={async()=>{if(await act({...templateEdit,action:'templateSave'}))setTemplateEdit(undefined);}}>保存</SubmitButton></>}>
@@ -124,10 +120,10 @@ if((payload as {action?:string}).action!=='preview'&&!((payload as {action?:stri
     </Modal>}
     {tagEdit&&<Modal title="タグの編集" onClose={()=>setTagEdit(undefined)} actions={<SubmitButton busy={busy} onClick={async()=>{if(await act({action:'tag',...tagEdit}))setTagEdit(undefined);}}>保存</SubmitButton>}><label>タグの名前<span className="garden-required" aria-hidden="true">＊</span><TextField required aria-label="タグの名前" maxLength={100} value={tagEdit.name} onChange={e=>setTagEdit({...tagEdit,name:e.target.value})}/></label></Modal>}
     {testId&&<Modal title="試し送信" onClose={()=>setTestId(undefined)} actions={<SubmitButton busy={busy} onClick={async()=>{const id=testId;setTestId(undefined);await act({action:'test',id,confirm:true});}}>送信する</SubmitButton>}><p>自分のLINEに送ります。送信数に1通数えます。</p></Modal>}
-    {sentView&&<Modal title={sentView.title} onClose={()=>setSentView(undefined)}><FormRow label="日時"><FixedValue>{new Date(sentView.sent_at??sentView.created_at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})}</FixedValue></FormRow><FormRow label="送信先"><FixedValue>{(sentView.tag_ids||[]).map(id=>data?.tags.find(t=>t.id===id)?.name).filter(Boolean).join('、')||'全員'}</FixedValue></FormRow><FormRow label="人数"><FixedValue>{sentView.recipient_count}人（送信済 {sentView.sent_count}・失敗 {sentView.failed_count}）</FixedValue></FormRow><BroadcastRecipients people={sentView.recipients}/><FormRow label="状態"><FixedValue>送信済み</FixedValue></FormRow><BroadcastContent body={sentView.body} images={sentView.images} text_position={sentView.text_position}/></Modal>}
-    {preview&&<Modal title="送信の確認" onClose={()=>setPreview(undefined)} actions={<SubmitButton busy={busy} onClick={async()=>{const p=preview;setPreview(undefined);setSendState({phase:'sending',count:p.people.length});const result=await act({action:'send',tagIds:recipientTags,title,body,...order,id:p.id,expires:p.expires,signature:p.signature});if(!result){setSendState(null);return;}
+    {sentView&&<Modal title={sentView.title} onClose={()=>setSentView(undefined)}><FormRow label="日時"><FixedValue>{new Date(sentView.sent_at??sentView.created_at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})}</FixedValue></FormRow><FormRow label="送信先"><FixedValue>{(sentView.tag_ids||[]).map(id=>data?.tags.find(t=>t.id===id)?.name).filter(Boolean).join('、')||'全員'}</FixedValue></FormRow><FormRow label="人数"><FixedValue>{sentView.recipient_count}人（送信済 {sentView.sent_count}・失敗 {sentView.failed_count}）</FixedValue></FormRow><BroadcastRecipients people={sentView.recipients}/><FormRow label="状態"><FixedValue>送信済み</FixedValue></FormRow><BroadcastContent messages={storedBroadcastMessages(sentView)}/></Modal>}
+    {preview&&<Modal title="送信の確認" onClose={()=>setPreview(undefined)} actions={<SubmitButton busy={busy} onClick={async()=>{const p=preview;setPreview(undefined);setSendState({phase:'sending',count:p.people.length});const result=await act({action:'send',tagIds:recipientTags,title,messages,id:p.id,expires:p.expires,signature:p.signature});if(!result){setSendState(null);return;}
       // 送れたら次の送信と混ざらないよう、絞り込み・題名・送信内容を空に戻す
-      setRecipientTags([]);setTitle('');setBody('');setOrder({ images: [], text_position: 0 });setSendState({phase:'done',sent:result.sent??0,failed:result.failed??0});if(!result.failed)window.setTimeout(()=>setSendState(null),1800);}}>送信する</SubmitButton>}><FormRow label="人数"><FixedValue>{preview.people.length}人（今月の残り {preview.remaining===null?'上限なし':`${preview.remaining}通`}）</FixedValue></FormRow><FormRow label="送信先"><FixedValue><RecipientNames people={preview.people}/></FixedValue></FormRow><FormRow label="題名"><FixedValue>{title}</FixedValue></FormRow><BroadcastContent body={body} {...order}/></Modal>}
+      setRecipientTags([]);setTitle('');setMessages([{ type: 'text', text: '' }]);setSendState({phase:'done',sent:result.sent??0,failed:result.failed??0});if(!result.failed)window.setTimeout(()=>setSendState(null),1800);}}>送信する</SubmitButton>}><FormRow label="人数"><FixedValue>{preview.people.length}人（今月の残り {preview.remaining===null?'上限なし':`${preview.remaining}通`}）</FixedValue></FormRow><FormRow label="送信先"><FixedValue><RecipientNames people={preview.people}/></FixedValue></FormRow><FormRow label="題名"><FixedValue>{title}</FixedValue></FormRow><BroadcastContent messages={messages}/></Modal>}
     <LineSendOverlay state={sendState} onClose={()=>setSendState(null)}/>
   </main>;
 }

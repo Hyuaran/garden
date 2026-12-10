@@ -18,7 +18,7 @@ it('予約選択・日時の確認・保存・完了の幕と入力リセット'
   const reset = vi.fn();
   function Harness() {
     const [enabled, setEnabled] = useState(false);
-    return <ScheduleMode draft={{ title: '題名', body: '本文', tagIds: [], images: [image], text_position: 1 }} data={data}
+    return <ScheduleMode draft={{ title: '題名', tagIds: [], messages: [{ type: 'image', ...image }, { type: 'text', text: '本文' }] }} data={data}
       busy={false} enabled={enabled} onModeChange={setEnabled} onReset={reset} onError={vi.fn()} act={act} />;
   }
   render(<Harness />);
@@ -34,14 +34,14 @@ it('予約選択・日時の確認・保存・完了の幕と入力リセット'
   fireEvent.click(within(dialog).getByRole('button', { name: '予約する' }));
   expect(await screen.findByRole('status')).toHaveTextContent('に予約しました');
   expect(act).toHaveBeenCalledWith(expect.objectContaining({
-    action: 'schedule', title: '題名', body: '本文', tagIds: [], images: [image], text_position: 1,
+    action: 'schedule', title: '題名', tagIds: [], messages: [{ type: 'image', ...image }, { type: 'text', text: '本文' }],
   }));
   expect(reset).toHaveBeenCalledTimes(1);
 });
 
 it('予約で題名が空なら、知らせを親に渡して小窓を開かない', () => {
   const onError = vi.fn();
-  render(<ScheduleMode draft={{ title: '', body: '本文', tagIds: [] }} data={data}
+  render(<ScheduleMode draft={{ title: '', tagIds: [], messages: [{ type: 'text', text: '本文' }] }} data={data}
     busy={false} enabled onModeChange={vi.fn()} onReset={vi.fn()} onError={onError} act={vi.fn()} />);
   fireEvent.click(screen.getByRole('button', { name: '予約する' }));
   expect(onError).toHaveBeenCalledWith('題名・送信内容を入力してください。');
@@ -55,15 +55,15 @@ it('予定の行から題名・内容・日時を変更して保存できる', a
     scheduled_at: new Date(Date.now() + 86400_000).toISOString().slice(0, 10) + 'T01:00:00Z' }] }} busy={false} act={act} />);
   fireEvent.click(screen.getByText(row.title));
   const dialog = screen.getByRole('dialog', { name: '送信予定の変更' });
-  const [first, second] = within(within(dialog).getByRole('list', { name: '送る順' })).getAllByRole('listitem');
+  const [first, second] = within(within(dialog).getByRole('list', { name: '送信カード' })).getAllByRole('listitem');
   expect(within(first).getByRole('img')).toHaveAttribute('src', image.previewUrl);
   fireEvent.click(within(second).getByRole('button', { name: '上へ移動' }));
   fireEvent.change(within(dialog).getByLabelText('予約の題名'), { target: { value: '変更した題名' } });
-  fireEvent.change(within(dialog).getByLabelText('予約の送信内容'), { target: { value: '変更した本文' } });
+  fireEvent.change(within(dialog).getByLabelText('テキスト 1'), { target: { value: '変更した本文' } });
   fireEvent.change(within(dialog).getByLabelText('送信時刻'), { target: { value: '10:20' } });
   fireEvent.click(within(dialog).getByRole('button', { name: '保存' }));
   expect(act).toHaveBeenCalledWith(expect.objectContaining({
-    action: 'scheduleUpdate', id: row.id, title: '変更した題名', body: '変更した本文', images: [image], text_position: 0,
+    action: 'scheduleUpdate', id: row.id, title: '変更した題名', messages: [{ type: 'text', text: '変更した本文' }, { type: 'image', ...image }],
   }));
 });
 

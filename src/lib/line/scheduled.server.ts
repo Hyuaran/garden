@@ -1,3 +1,5 @@
+import { broadcastColumns, validateBroadcastText } from './broadcast-messages';
+import { readBroadcastMessages } from './broadcast-messages.server';
 import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { checked, loadLineData } from './tags.server';
 import { recipients } from './tags';
@@ -34,6 +36,7 @@ type ScheduleInput = {
   title?: unknown;
   body?: unknown;
   tagIds?: unknown;
+  messages?: unknown;
   images?: unknown;
   text_position?: unknown;
   scheduledAt?: unknown;
@@ -54,20 +57,33 @@ export async function manageSchedule(input: ScheduleInput, actor: string) {
   }
   const scheduledAt = validateScheduledAt(input.scheduledAt);
   if (typeof input.title !== 'string' || !input.title.trim() || input.title.length > 200 ||
-      typeof input.body !== 'string' || !input.body.trim() || input.body.length > 5000 ||
       !Array.isArray(input.tagIds) || input.tagIds.some(id => typeof id !== 'string')) {
     throw new Error('題名・文・タグを確認してください。');
   }
-  const images = validateBroadcastImages(input.images);
-  const textPosition = validateTextPosition(input.text_position, images.length);
+  let content;
+  if (input.messages != null) {
+    content = {
+      ...broadcastColumns(readBroadcastMessages(input)),
+      // 旧予約を編集したとき、画像を減らしても既存の制約を満たす。
+      ...(input.action === 'scheduleUpdate' ? { text_position: 0 } : {}),
+    };
+  } else {
+    validateBroadcastText(input.body);
+    const images = validateBroadcastImages(input.images);
+    const textPosition = validateTextPosition(input.text_position, images.length);
+    content = {
+      messages: null,
+      body: input.body,
+      ...(input.images !== undefined || input.action === 'schedule' ? { images, text_position: textPosition }
+        : input.text_position !== undefined ? { text_position: textPosition } : {}),
+    };
+  }
   const tags = checked(await db.from('system_line_tag').select('id')).data ?? [];
   if (input.tagIds.some(id => !tags.some(tag => tag.id === id))) {
     throw new Error('タグを選び直してください。');
   }
   const row = {
-    title: input.title, body: input.body, tag_ids: input.tagIds,
-    ...(input.images !== undefined || input.action === 'schedule' ? { images, text_position: textPosition }
-      : input.text_position !== undefined ? { text_position: textPosition } : {}),
+    title: input.title, tag_ids: input.tagIds, ...content,
     scheduled_at: scheduledAt, schedule_status: 'scheduled', schedule_error: null,
     updated_by: actor, updated_at: now,
   };
@@ -112,7 +128,7 @@ export async function runScheduledBroadcasts(now = new Date()) {
     if (!row) continue;
     processed++;
     try {
-      const messages = broadcastMessages(row.body, validateBroadcastImages(row.images), row.text_position);
+      const messages = broadcastMessages(readBroadcastMessages(row));
       const data = await loadLineData();
       const people = recipients(data.employees, row.tag_ids, data.tags, data.members);
       const ids = [...new Set(people.map(person => person.line_user_id!))];

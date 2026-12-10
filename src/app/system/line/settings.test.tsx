@@ -15,7 +15,7 @@ beforeEach(()=>{
   localStorage.clear(); window.history.replaceState(null,'','/?tab=people');
 });
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();vi.unstubAllEnvs();});
-it('画像を追加・並べ替え・削除でき、送信確認にも同じ順が出る', async () => {
+it('テキストと画像を追加・並べ替え・削除でき、送信確認にも同じ順が出る', async () => {
   const image = { url: 'https://storage.example/photo.png', previewUrl: 'https://storage.example/preview.jpg' };
   const secondImage = { url: 'https://storage.example/photo2.png', previewUrl: 'https://storage.example/preview2.jpg' };
   const signedUrl = 'https://storage.example/signed-original';
@@ -43,12 +43,12 @@ it('画像を追加・並べ替え・削除でき、送信確認にも同じ順�
   });
   vi.stubGlobal('fetch', fetcher);
   render(<InitialUrlView search="?tab=broadcast"><LineManager /></InitialUrlView>);
-  await screen.findByRole('button', { name: '画像を選ぶ' });
+  await screen.findByRole('button', { name: '＋ 画像を追加' });
   fireEvent.change(screen.getByLabelText('題名'), { target: { value: '連絡' } });
   fireEvent.change(screen.getByLabelText('送信内容'), { target: { value: '本文' } });
   const send = screen.getByRole('button', { name: '送信する' });
   const input = screen.getByLabelText('画像ファイル');
-  expect(screen.queryByRole('list', { name: '送る順' })).toBeNull();
+  expect(screen.getByRole('button', { name: '削除' })).toBeDisabled();
   fireEvent.change(input, { target: { files: [original] } });
   expect(send).toBeDisabled();
   expect(screen.getByText('画像をアップロード中…')).toBeInTheDocument();
@@ -62,22 +62,35 @@ it('画像を追加・並べ替え・削除でき、送信確認にも同じ順�
     [signedUrl, original], [previewSignedUrl, preview],
   ]);
   finish(Response.json(image));
-  expect(await screen.findByRole('img', { name: '画像 1' })).toHaveAttribute('src', image.previewUrl);
-  const rows = () => within(screen.getByRole('list', { name: '送る順' })).getAllByRole('listitem').map(row => within(row));
+  expect(await screen.findByRole('img', { name: '画像 2' })).toHaveAttribute('src', image.previewUrl);
+  const rows = () => within(screen.getByRole('list', { name: '送信カード' })).getAllByRole('listitem').map(row => within(row));
   expect(rows()[0].getByRole('button', { name: '上へ移動' })).toBeDisabled();
-  expect(rows()[0].queryByRole('button', { name: '外す' })).toBeNull();
+  expect(rows()[0].getByRole('button', { name: '削除' })).toBeEnabled();
   expect(rows()[1].getByRole('button', { name: '下へ移動' })).toBeDisabled();
   fireEvent.click(rows()[0].getByRole('button', { name: '下へ移動' }));
   expect(rows()[0].getByRole('img')).toHaveAttribute('src', image.previewUrl);
-  expect(rows()[1].getByText('本文')).toBeInTheDocument();
+  expect(rows()[1].getByRole('textbox')).toHaveValue('本文');
   fireEvent.change(input, { target: { files: [original] } });
-  await screen.findByRole('img', { name: '画像 2' });
-  expect(rows()[1].getByText('本文')).toBeInTheDocument();
+  await screen.findByRole('img', { name: '画像 3' });
+  expect(rows()[1].getByRole('textbox')).toHaveValue('本文');
   expect(rows()[2].getByRole('img')).toHaveAttribute('src', secondImage.previewUrl);
   fireEvent.click(rows()[2].getByRole('button', { name: '上へ移動' }));
   fireEvent.click(rows()[1].getByRole('button', { name: '上へ移動' }));
   expect(rows()[0].getByRole('img')).toHaveAttribute('src', secondImage.previewUrl);
   fireEvent.click(rows()[2].getByRole('button', { name: '上へ移動' }));
+  const addText = screen.getByRole('button', { name: '＋ テキストを追加' });
+  fireEvent.click(addText);
+  fireEvent.click(send);
+  expect(screen.getByRole('alert')).toHaveTextContent('空のテキストカード');
+  expect(screen.queryByRole('dialog', { name: '送信の確認' })).toBeNull();
+  fireEvent.change(rows()[3].getByRole('textbox'), { target: { value: '追記' } });
+  expect(rows()[3].getByText('2／5000')).toBeInTheDocument();
+  fireEvent.click(addText);
+  expect(addText).toBeDisabled();
+  expect(screen.getByRole('button', { name: '＋ 画像を追加' })).toBeDisabled();
+  expect(screen.getByText('1回に送れるのは5件までです。')).toBeInTheDocument();
+  fireEvent.click(rows()[4].getByRole('button', { name: '削除' }));
+  expect(addText).toBeEnabled();
   expect(send).toBeEnabled();
   fireEvent.click(send);
   const dialog = await screen.findByRole('dialog', { name: '送信の確認' });
@@ -87,14 +100,17 @@ it('画像を追加・並べ替え・削除でき、送信確認にも同じ順�
   expect(second).toHaveAttribute('src', image.previewUrl);
   expect(first.compareDocumentPosition(body)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   expect(body.compareDocumentPosition(second)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(second.compareDocumentPosition(within(dialog).getByText('追記'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   expect(JSON.parse(String(fetcher.mock.calls.at(-1)?.[1]?.body))).toMatchObject({
-    action: 'preview', images: [secondImage, image], text_position: 1,
+    action: 'preview', messages: [{ type: 'image', ...secondImage }, { type: 'text', text: '本文' },
+      { type: 'image', ...image }, { type: 'text', text: '追記' }],
   });
   fireEvent.click(within(dialog).getByRole('button', { name: '閉じる' }));
-  fireEvent.click(rows()[0].getByRole('button', { name: '外す' }));
-  expect(rows()[0].getByText('本文')).toBeInTheDocument();
-  expect(rows()[1].getByRole('img', { name: '画像 1' })).toHaveAttribute('src', image.previewUrl);
-  fireEvent.click(rows()[1].getByRole('button', { name: '外す' }));
+  fireEvent.click(rows()[0].getByRole('button', { name: '削除' }));
+  expect(rows()[0].getByRole('textbox')).toHaveValue('本文');
+  expect(rows()[1].getByRole('img', { name: '画像 2' })).toHaveAttribute('src', image.previewUrl);
+  fireEvent.click(rows()[1].getByRole('button', { name: '削除' }));
+  fireEvent.click(rows()[1].getByRole('button', { name: '削除' }));
   expect(screen.queryByRole('list', { name: '送る順' })).toBeNull();
 });
 it('人とタグは見出しで自由タグを個別に絞り、一斉送信の宛先指定は残す',async()=>{
@@ -221,9 +237,12 @@ it('一斉送信の定型文ボタンで題名・文・絞り込みが入る',as
   const tags=[{id:'e2',kind:'employment',name:'アルバイト',sort:0},{id:'b1',kind:'business',name:'ブロードバンド事業',sort:0},{id:'s1',kind:'status',name:'在籍中',sort:0}];
   vi.stubGlobal('fetch',vi.fn().mockResolvedValue({ok:true,json:async()=>({...data,tags})}));
   render(<InitialUrlView search={window.location.search}><LineManager/></InitialUrlView>);
-  fireEvent.click(await screen.findByRole('button',{name:'雇用契約書のお知らせ'}));
+  fireEvent.click(await screen.findByRole('button', { name: '＋ テキストを追加' }));
+  fireEvent.change(screen.getByLabelText('テキスト 2'), { target: { value: '追記を残す' } });
+  fireEvent.click(screen.getByRole('button',{name:'雇用契約書のお知らせ'}));
   expect((screen.getByLabelText('題名') as HTMLInputElement).value).toMatch(/^\d{4}年\d{1,2}月分 雇用契約書$/);
-  expect((screen.getByLabelText('送信内容') as HTMLTextAreaElement).value).toContain('【雇用契約書】のクラウドサインをお送りしてますので');
+  expect((screen.getByLabelText('テキスト 1') as HTMLTextAreaElement).value).toContain('【雇用契約書】のクラウドサインをお送りしてますので');
+  expect(screen.getByLabelText('テキスト 2')).toHaveValue('追記を残す');
   for (const name of ['アルバイト','ブロードバンド事業','在籍中']) expect(screen.getAllByText(name).length).toBeGreaterThan(0);
 });
 it('一斉送信が終わると全画面で「〇人に送信しました」を出し、絞り込み・題名・送信内容を空に戻す',async()=>{

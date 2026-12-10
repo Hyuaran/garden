@@ -1,30 +1,34 @@
 'use client';
 
-import { useRef, useState } from 'react';
-import { LINE_IMAGE_LIMIT, LINE_IMAGE_TYPES, LINE_PREVIEW_MAX_BYTES, validateLineImageFile, type BroadcastImage, type BroadcastOrder } from '@/lib/line/broadcast-images';
-import { ActionButton, ActionRow, FixedValue, FormRow, ResultMessage } from '../forms/_components/form-kit';
+import { useRef } from 'react';
+import { LINE_IMAGE_TYPES, LINE_PREVIEW_MAX_BYTES, validateLineImageFile, type BroadcastImage } from '@/lib/line/broadcast-images';
+import { BROADCAST_LIMIT_NOTICE, BROADCAST_MESSAGE_LIMIT, BROADCAST_TEXT_LIMIT, type BroadcastMessage } from '@/lib/line/broadcast-messages';
+import { ActionButton, ActionRow, FixedValue, FormRow, TextArea, formStyles } from '../forms/_components/form-kit';
 import spinnerStyles from '../_components/UpdatedStamp/updated-stamp.module.css';
 
-function orderedItems(images: BroadcastImage[], textPosition: number) {
-  const items = [...images] as (BroadcastImage | null)[];
-  items.splice(textPosition, 0, null);
-  return items;
-}
+export type DraftMessage = BroadcastMessage & { fileName?: string };
 
 function Thumbnail({ image, number }: { image: BroadcastImage; number: number }) {
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={image.previewUrl} alt={`画像 ${number}`} width={72} height={72} style={{ objectFit: 'contain' }} />;
 }
 
-export function BroadcastContent({ body, images = [], text_position = 0 }: {
-  body: string;
-  images?: BroadcastImage[];
-  text_position?: number;
-}) {
+export function BroadcastTitle({ title, body }: { title: string; body: string }) {
+  return <div>{title}{body && <small style={{
+    display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 2, overflow: 'hidden', whiteSpace: 'normal',
+  }}>{body.replace(/\s+/g, ' ')}</small>}</div>;
+}
+
+export function BroadcastContent({ messages }: { messages: BroadcastMessage[] }) {
   return <FormRow label="送信内容">
-    {orderedItems(images, text_position).map((image, index) => image
-      ? <div key={index}><Thumbnail image={image} number={index < text_position ? index + 1 : index} /></div>
-      : <FixedValue key="text"><span style={{ whiteSpace: 'pre-wrap' }}>{body}</span></FixedValue>)}
+    <ol aria-label="送信カード">
+      {messages.map((message, index) => <li key={index}>
+        <strong>{message.type === 'text' ? 'テキスト' : '画像'}</strong>
+        {message.type === 'text'
+          ? <FixedValue><span style={{ whiteSpace: 'pre-wrap' }}>{message.text}</span></FixedValue>
+          : <div><Thumbnail image={message} number={index + 1} /></div>}
+      </li>)}
+    </ol>
   </FormRow>;
 }
 
@@ -73,77 +77,81 @@ async function uploadToStaging(url: string, image: Blob) {
   if (!response.ok) throw new Error('画像をアップロードできませんでした。');
 }
 
-export function BroadcastImageFields({ body, images, text_position, disabled, uploading, onUploading, onChange }: BroadcastOrder & {
-  body: string;
+export function BroadcastMessageFields({ label = '送信内容', messages, disabled, uploading, onUploading, onChange, onError }: {
+  label?: string;
+  messages: DraftMessage[];
   disabled: boolean;
   uploading: boolean;
   onUploading: (uploading: boolean) => void;
-  onChange: (order: BroadcastOrder) => void;
+  onChange: (messages: DraftMessage[]) => void;
+  onError: (message: string) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const [error, setError] = useState('');
   const locked = disabled || uploading;
-  const items = orderedItems(images, text_position);
-  const characters = Array.from(body.trim().replace(/\s+/g, ' '));
-  const snippet = characters.slice(0, 30).join('') + (characters.length > 30 ? '…' : '');
-
-  function changeOrder(next: (BroadcastImage | null)[]) {
-    onChange({
-      images: next.filter(image => image !== null),
-      text_position: next.indexOf(null),
-    });
-  }
+  const full = messages.length >= BROADCAST_MESSAGE_LIMIT;
 
   function move(from: number, to: number) {
-    const next = [...items];
-    const [item] = next.splice(from, 1);
-    next.splice(to, 0, item);
-    changeOrder(next);
+    const next = [...messages];
+    const [message] = next.splice(from, 1);
+    next.splice(to, 0, message);
+    onChange(next);
   }
 
-  async function upload(files: File[]) {
-    if (!files.length || locked) return;
-    setError('');
-    if (images.length + files.length > LINE_IMAGE_LIMIT) {
-      setError('画像は4枚までです。');
-      return;
-    }
-    try {
-      for (const file of files) validateLineImageFile(file.type, file.size);
-    } catch (cause) {
-      setError((cause as Error).message);
-      return;
-    }
+  async function upload(file: File) {
+    if (locked || full) return;
+    onError('');
     onUploading(true);
-    const next = [...images];
     try {
-      for (const file of files) {
-        const preview = await makePreview(file);
-        const { id, signedUrl, previewSignedUrl } = await uploadAction<{ id: string; signedUrl: string; previewSignedUrl: string }>({
-          action: 'imageUploadStart', type: file.type, size: file.size,
-        });
-        await uploadToStaging(signedUrl, file);
-        await uploadToStaging(previewSignedUrl, preview);
-        next.push(await uploadAction<BroadcastImage>({ action: 'imageUploadFinish', id }));
-        onChange({ images: [...next], text_position });
-      }
+      validateLineImageFile(file.type, file.size);
+      const preview = await makePreview(file);
+      const { id, signedUrl, previewSignedUrl } = await uploadAction<{ id: string; signedUrl: string; previewSignedUrl: string }>({
+        action: 'imageUploadStart', type: file.type, size: file.size,
+      });
+      await uploadToStaging(signedUrl, file);
+      await uploadToStaging(previewSignedUrl, preview);
+      const image = await uploadAction<BroadcastImage>({ action: 'imageUploadFinish', id });
+      onChange([...messages, { type: 'image', ...image, fileName: file.name }]);
     } catch (cause) {
-      setError(cause instanceof Error && cause.name === 'Error' ? cause.message : '画像をアップロードできませんでした。');
+      onError(cause instanceof Error && cause.name === 'Error' ? cause.message : '画像をアップロードできませんでした。');
     } finally {
       onUploading(false);
     }
   }
 
-  return <><FormRow label="画像">
-    <input ref={input} type="file" aria-label="画像ファイル" hidden multiple accept={LINE_IMAGE_TYPES.join(',')}
-      disabled={locked || images.length >= LINE_IMAGE_LIMIT} onChange={event => {
-        const files = Array.from(event.currentTarget.files ?? []);
+  return <FormRow label={label} required>
+    <ol aria-label="送信カード" style={{ listStyle: 'none', padding: 0 }}>
+      {messages.map((message, index) => <li key={index} className={formStyles.panel}>
+        <ActionRow>
+          <strong style={{ marginInlineEnd: 'auto' }}>{index + 1}　{message.type === 'text' ? 'テキスト' : '画像'}</strong>
+          <ActionButton aria-label="上へ移動" disabled={locked || index === 0} onClick={() => move(index, index - 1)}>↑</ActionButton>
+          <ActionButton aria-label="下へ移動" disabled={locked || index === messages.length - 1} onClick={() => move(index, index + 1)}>↓</ActionButton>
+          <ActionButton aria-label="削除" disabled={locked || messages.length === 1}
+            onClick={() => onChange(messages.filter((_, current) => current !== index))}>削除</ActionButton>
+        </ActionRow>
+        {message.type === 'text' ? <>
+          <TextArea required aria-label={index === 0 && messages.length === 1 ? '送信内容' : `テキスト ${index + 1}`}
+            disabled={locked} value={message.text} maxLength={BROADCAST_TEXT_LIMIT}
+            onChange={event => {
+              const text = event.currentTarget.value;
+              onChange(messages.map((item, current) => current === index ? { type: 'text', text } : item));
+            }} />
+          <div style={{ textAlign: 'right' }}>{message.text.length}／{BROADCAST_TEXT_LIMIT}</div>
+        </> : <ActionRow><Thumbnail image={message} number={index + 1} /><div>
+          {message.fileName && <div>{message.fileName}</div>}
+          JPEG・PNG／10MBまで
+        </div></ActionRow>}
+      </li>)}
+    </ol>
+    <input ref={input} type="file" aria-label="画像ファイル" hidden accept={LINE_IMAGE_TYPES.join(',')}
+      disabled={locked || full} onChange={event => {
+        const file = event.currentTarget.files?.[0];
         event.currentTarget.value = '';
-        void upload(files);
+        if (file) void upload(file);
       }} />
     <ActionRow>
-      <ActionButton disabled={locked || images.length >= LINE_IMAGE_LIMIT} onClick={() => input.current?.click()}>画像を選ぶ</ActionButton>
-      <span>JPEG・PNG／1枚10MBまで／4枚まで</span>
+      <ActionButton disabled={locked || full} onClick={() => onChange([...messages, { type: 'text', text: '' }])}>＋ テキストを追加</ActionButton>
+      <ActionButton disabled={locked || full} onClick={() => input.current?.click()}>＋ 画像を追加</ActionButton>
+      {full && <span>{BROADCAST_LIMIT_NOTICE}</span>}
       {uploading && <span role="status" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
         <svg className={spinnerStyles.busy} aria-hidden="true" width="16" height="16" viewBox="0 0 16 16">
           <path d="M8 2a6 6 0 1 1-6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
@@ -151,26 +159,5 @@ export function BroadcastImageFields({ body, images, text_position, disabled, up
         画像をアップロード中…
       </span>}
     </ActionRow>
-    {error && <ResultMessage>{error}</ResultMessage>}
-  </FormRow>
-    {images.length > 0 && <FormRow label="送る順">
-      <ol aria-label="送る順">
-        {items.map((image, index) => {
-          const number = index < text_position ? index + 1 : index;
-          return <li key={image ? image.url : 'text'}>
-            <ActionRow>
-              <span>{image ? '画像' : '文章'}</span>
-              {image ? <><Thumbnail image={image} number={number} /><span>画像 {number}</span></> : <span>{snippet}</span>}
-              <ActionButton aria-label="上へ移動" disabled={locked || index === 0} onClick={() => move(index, index - 1)}>↑</ActionButton>
-              <ActionButton aria-label="下へ移動" disabled={locked || index === items.length - 1} onClick={() => move(index, index + 1)}>↓</ActionButton>
-              {image && <ActionButton aria-label="外す" disabled={locked} onClick={() => {
-                setError('');
-                changeOrder(items.filter((_, current) => current !== index));
-              }}>×</ActionButton>}
-            </ActionRow>
-          </li>;
-        })}
-      </ol>
-    </FormRow>}
-  </>;
+  </FormRow>;
 }

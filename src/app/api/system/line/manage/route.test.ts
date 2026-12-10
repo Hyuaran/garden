@@ -4,9 +4,9 @@ vi.mock('@/lib/line/richmenu.server',()=>({syncRichMenus:vi.fn(async()=>{}),appl
 const mocks=vi.hoisted(()=>({admin:vi.fn(),load:vi.fn(),db:vi.fn(),quota:vi.fn(),push:vi.fn()}));
 vi.mock('@/lib/line/tags.server',()=>({requireLineAdmin:mocks.admin,loadLineData:mocks.load,checked:(r:{error:unknown})=>{if(r.error)throw r.error;return r;}}));
 vi.mock('@/lib/supabase/admin',()=>({getSupabaseAdmin:mocks.db}));
-vi.mock('@/lib/line/staff-client',()=>({getLineStaffQuota:mocks.quota,pushLineStaff:mocks.push,pushLineStaffMessages:mocks.push,broadcastMessages:vi.fn((text:string)=>[{type:'text',text}])}));
+vi.mock('@/lib/line/staff-client',async importOriginal=>({...await importOriginal<typeof import('@/lib/line/staff-client')>(),getLineStaffQuota:mocks.quota,pushLineStaff:mocks.push,pushLineStaffMessages:mocks.push}));
 import { GET,POST } from './route';
-it.each(['image', 'order'])('rejects a valid %s substituted after preview', async field => {
+it.each(['image', 'order', 'text'])('rejects a valid %s substituted after preview', async field => {
   const origin = 'https://example.supabase.co';
   const image = (last: number) => {
     const base = origin + '/storage/v1/object/public/line-images/broadcast/00000000-0000-4000-8000-00000000000' + last;
@@ -23,13 +23,16 @@ it.each(['image', 'order'])('rejects a valid %s substituted after preview', asyn
       update: vi.fn(),
     };
     mocks.db.mockReturnValue({ from: () => query });
-    const draft = { title: 'title', body: 'body', tagIds: [], images: [image(1)], text_position: 1 };
+    const photo = { type: 'image', ...image(1) };
+    const text = { type: 'text', text: 'body' };
+    const draft = { title: 'title', tagIds: [], messages: [photo, text] };
     const preview = await POST(request({ action: 'preview', ...draft }));
     expect(preview.status).toBe(200);
-    expect(query.insert).toHaveBeenCalledWith(expect.objectContaining({ images: draft.images, text_position: 1 }));
+    expect(query.insert).toHaveBeenCalledWith(expect.objectContaining({ messages: draft.messages, body: 'body', images: [image(1)] }));
     const { id, expires, signature } = await preview.json();
-    const change = field === 'image' ? { images: [image(2)] } : { text_position: 0 };
-    const send = await POST(request({ ...draft, action: 'send', id, expires, signature, ...change }));
+    const messages = field === 'image' ? [{ ...photo, ...image(2) }, text]
+      : field === 'text' ? [photo, { ...text, text: '差し替え' }] : [text, photo];
+    const send = await POST(request({ ...draft, action: 'send', id, expires, signature, messages }));
     expect(send.status).toBe(400);
     expect(await send.json()).toEqual({ error: '送る人をもう一度確認してください。' });
     expect(query.update).not.toHaveBeenCalled();
@@ -70,7 +73,7 @@ it('確認した人に500人ずつ送り、同じ確認からは二度送らな�
  mocks.push.mockResolvedValueOnce(undefined).mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('failure'));
  let claimed=false; const updates:object[]=[];
  mocks.db.mockReturnValue({from:()=>({update:(row:object)=>{updates.push(row);const query={eq:()=>query,is:()=>query,select:async()=>{const data=claimed?[]:[{id:'draft'}];claimed=true;return {data,error:null};},then:(resolve:(r:object)=>void)=>resolve({data:null,error:null})};return query;}})});
- const expires=Date.now()+60000;const content=JSON.stringify({ids:employees.map(e=>e.line_user_id).sort(),title:'題',body:'文',tagIds:[],actor:'admin',images:[],text_position:0});
+ const expires=Date.now()+60000;const content=JSON.stringify({ids:employees.map(e=>e.line_user_id).sort(),title:'題',tagIds:[],actor:'admin',messages:[{type:'text',text:'文'}]});
  const signature=createHmac('sha256','test-secret').update(content+'draft'+expires).digest('hex');
  const body={action:'send',title:'題',body:'文',tagIds:[],id:'draft',expires,signature};
  expect((await POST(request(body))).status).toBe(200);

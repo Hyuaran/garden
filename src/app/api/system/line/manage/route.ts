@@ -5,8 +5,9 @@ import { checked, loadLineData, requireLineAdmin } from '@/lib/line/tags.server'
 import { personalize, recipients } from '@/lib/line/tags';
 import { sendBroadcastRecipients } from '@/lib/line/broadcast-recipients.server';
 import { getSupabaseAdmin } from '@/lib/supabase/admin';
-import { beginBroadcastImageUpload, finishBroadcastImageUpload, validateBroadcastImages } from '@/lib/line/broadcast-images.server';
-import { validateTextPosition } from '@/lib/line/broadcast-images';
+import { beginBroadcastImageUpload, finishBroadcastImageUpload } from '@/lib/line/broadcast-images.server';
+import { broadcastColumns } from '@/lib/line/broadcast-messages';
+import { readBroadcastMessages } from '@/lib/line/broadcast-messages.server';
 import { broadcastMessages, getLineStaffQuota, pushLineStaff } from '@/lib/line/staff-client';
 import { applyRichMenus, loadMenuSettings, syncRichMenus } from '@/lib/line/richmenu.server';
 import { validContactUrl, roleLabels } from '@/lib/line/richmenu';
@@ -135,20 +136,19 @@ export async function POST(request:Request) {
       if(!g) throw new Error('文が見つかりません。');
       await pushLineStaff([own.line_user_id],personalize(g.body,own.name));
     } else if(b.action==='preview'||b.action==='send') {
-      if(!Array.isArray(b.tagIds)||b.tagIds.some((x:unknown)=>typeof x!=='string')||typeof b.body!=='string'||!b.body.trim()||b.body.length>5000||typeof b.title!=='string'||!b.title.trim()||b.title.length>200) throw new Error('題名・文・タグを確認してください。');
-      const images=validateBroadcastImages(b.images);
-      const text_position=validateTextPosition(b.text_position,images.length);
+      if(!Array.isArray(b.tagIds)||b.tagIds.some((x:unknown)=>typeof x!=='string')||typeof b.title!=='string'||!b.title.trim()||b.title.length>200) throw new Error('題名・文・タグを確認してください。');
+      const cards=readBroadcastMessages(b);
       const d=await loadLineData();
       if(b.tagIds.some((id:string)=>!d.tags.some(t=>t.id===id))) throw new Error('タグを選び直してください。');
       const people=recipients(d.employees,b.tagIds,d.tags,d.members);
       const ids=[...new Set(people.map(e=>e.line_user_id!))].sort();
-      const content=JSON.stringify({ids,title:b.title,body:b.body,tagIds:[...b.tagIds].sort(),actor:admin.employee_id,images,text_position});
+      const content=JSON.stringify({ids,title:b.title,tagIds:[...b.tagIds].sort(),actor:admin.employee_id,messages:cards});
       if(b.action==='preview') {
         const quota=await getLineStaffQuota();
         if(!ids.length || (quota.remaining!==null&&quota.remaining<ids.length)) throw new Error('送る人がいないか、今月の残り通数が足りません。');
         // 確認だけで送らなかった記録は履歴に出さない。1 時間たったものはここで片付ける（確認の有効期限は 5 分）
         checked(await db.from('system_line_broadcast').delete().is('sent_at',null).is('scheduled_at',null).lt('created_at',new Date(Date.now()-3600_000).toISOString()));
-        const row=checked(await db.from('system_line_broadcast').insert({title:b.title,body:b.body,images,text_position,tag_ids:b.tagIds,recipient_count:ids.length,created_by:admin.employee_id}).select('id').single()).data;
+        const row=checked(await db.from('system_line_broadcast').insert({title:b.title,...broadcastColumns(cards),tag_ids:b.tagIds,recipient_count:ids.length,created_by:admin.employee_id}).select('id').single()).data;
         if(!row) throw new Error('記録を保存できませんでした。');
         const expires=Date.now()+5*60*1000;
         return NextResponse.json({people,remaining:quota.remaining,id:row.id,expires,signature:sign(content+row.id+expires)});
@@ -157,7 +157,7 @@ export async function POST(request:Request) {
       if(Date.now()>Number(b.expires)||expected.length!==supplied.length||!timingSafeEqual(expected,supplied)) throw new Error('送る人をもう一度確認してください。');
       const claim=checked(await db.from('system_line_broadcast').update({sent_at:new Date().toISOString()}).eq('id',b.id).eq('created_by',admin.employee_id).is('sent_at',null).is('scheduled_at',null).select('id'));
       if(!claim.data?.length) throw new Error('この送信はすでに処理されています。');
-      const messages=broadcastMessages(b.body,images,text_position);
+      const messages=broadcastMessages(cards);
       const result=await sendBroadcastRecipients(people,ids,messages);
       checked(await db.from('system_line_broadcast').update(result).eq('id',b.id));
       return NextResponse.json({sent:result.sent_count,failed:result.failed_count});

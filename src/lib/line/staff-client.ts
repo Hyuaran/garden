@@ -1,4 +1,5 @@
-import { validateTextPosition, type BroadcastImage } from './broadcast-images';
+import { storedBroadcastMessages, validateBroadcastContent, type BroadcastMessage } from './broadcast-messages';
+import { type BroadcastImage } from './broadcast-images';
 
 const LINE_STAFF_API_BASE = "https://api.line.me/v2/bot";
 
@@ -47,13 +48,14 @@ export async function pushLineStaff(userIds: string[], text: string, options?: L
 type LineStaffMessage = { type: 'text'; text: string } |
   { type: 'image'; originalContentUrl: string; previewImageUrl: string };
 
-export function broadcastMessages(text: string, images: BroadcastImage[] = [], textPosition = 0): LineStaffMessage[] {
-  const position = validateTextPosition(textPosition, images.length);
-  const messages: LineStaffMessage[] = images.map(({ url, previewUrl }) => ({
-    type: 'image', originalContentUrl: url, previewImageUrl: previewUrl,
-  }));
-  messages.splice(position, 0, { type: 'text', text });
-  return messages;
+export function broadcastMessages(content: BroadcastMessage[] | string, images: BroadcastImage[] = [], textPosition = 0): LineStaffMessage[] {
+  const messages = typeof content === 'string'
+    ? storedBroadcastMessages({ body: content, images, text_position: textPosition })
+    : content;
+  validateBroadcastContent(messages);
+  return messages.map(message => message.type === 'text' ? { type: 'text', text: message.text } : {
+    type: 'image', originalContentUrl: message.url, previewImageUrl: message.previewUrl,
+  });
 }
 
 export async function pushLineStaffMessages(userIds: string[], messages: LineStaffMessage[], options?: LineStaffOptions) {

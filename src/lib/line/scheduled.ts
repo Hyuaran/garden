@@ -1,12 +1,9 @@
-import type { BroadcastImage } from './broadcast-images';
+import type { BroadcastContentRow } from './broadcast-messages';
 import type { BroadcastRecipient } from './tags';
 
-export type ScheduledBroadcast = {
+export type ScheduledBroadcast = BroadcastContentRow & {
   id: string;
   title: string;
-  body: string;
-  images?: BroadcastImage[];
-  text_position?: number;
   tag_ids: string[];
   scheduled_at: string;
   schedule_status: 'scheduled' | 'sending' | 'failed' | null;
