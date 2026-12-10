@@ -55,8 +55,8 @@ export function menuDefinition(group: MenuGroup, contacts: Contact[], liffId?: s
   const secondaryContactKey = menuSecondaryContactKey(group);
   const four = !!secondaryContactKey;
   const guest = group === 'guest';
-  // 宮永チームの右下は石原チームのリーダーなので、見出しを「マネージャー」ではなく「石原チーム」にした絵を使う。
-  const image = guest ? 'guest_1' : group === 'miyanaga' ? 'employee_4_miyanaga' : four ? 'employee_4_base' : 'employee_3_base';
+  // 右下はもう一方のチームのリーダーなので、見出しを「マネージャー」ではなくそのチーム名にした絵を使う（宮永チーム→「石原チーム」・石原チーム→「宮永チーム」）。
+  const image = guest ? 'guest_1' : group === 'miyanaga' ? 'employee_4_miyanaga' : group === 'ishihara' ? 'employee_4_ishihara' : four ? 'employee_4_base' : 'employee_3_base';
   // 従業員以外の方のメニューに会社のホームページなど法人が分かるものは載せない（2026-10-29 東海林さん）。
   const actions: Action[] = guest ? [message('お問い合わせ')] : [
     formsId ? { type: 'uri', uri: 'https://liff.line.me/' + formsId } : message('申告フォーム'), liffId ? { type: 'uri', uri: 'https://liff.line.me/' + liffId } : message('シフト'),
@@ -69,7 +69,7 @@ export function menuDefinition(group: MenuGroup, contacts: Contact[], liffId?: s
 }
 
 export const roleLabels: Record<string, string> = {
-  miyanaga: 'マネージャー', 'team:小泉チーム': '小泉チームのリーダー', 'team:石原チーム': '石原チームのリーダー', nhk: 'NHK派遣事業の担当', kanden: '関西電力事業の担当', office: '事務の担当',
+  miyanaga: '宮永チームのリーダー', 'team:小泉チーム': '小泉チームのリーダー', 'team:石原チーム': '石原チームのリーダー', nhk: 'NHK派遣事業の担当', kanden: '関西電力事業の担当', office: '事務の担当',
 };
 export const contactName = (name: string) => name.trim().replace(/[\s　]+/g, ' ');
 export function resolveContacts(roles: Contact[], employees: Employee[]): Contact[] {

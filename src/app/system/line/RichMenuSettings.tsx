@@ -17,7 +17,8 @@ export default function RichMenuSettings({data,busy,act}:{data:Data;busy:boolean
     const {bounds,action}=area;
     const position=definition.body.areas.length===1?'全体':definition.body.size.height>843?(bounds.x===0?'左':'右')+(bounds.y===0?'上':'下'):bounds.x===0?'左':bounds.x+bounds.width===2500?'右':'中央';
     const contactKey = group && index >= 2 ? (index === 2 ? menuContactKey(group) : menuSecondaryContactKey(group)) : undefined;
-    const contactLabel = contactKey?.startsWith('team:') ? 'チームリーダー' : contactKey === 'miyanaga' && group !== 'telema' ? 'マネージャー' : '担当者';
+    // 絵の見出しと同じ呼び名（右下はもう一方のチーム名・宮永さんを「マネージャー」とは書かない）。
+    const contactLabel = index === 3 ? (group === 'miyanaga' ? '石原チーム' : group === 'ishihara' ? '宮永チーム' : 'マネージャー') : contactKey?.startsWith('team:') || group === 'miyanaga' ? 'チームリーダー' : '担当者';
     const label=group==='guest'?(index===0?'お問い合わせ':'会社のホームページ'):index===0?'申告フォーム':index===1?'シフト':contactLabel;
     let description:string;
     if(group==='guest'&&index===1&&action.type==='message') description='準備中です（会社のホームページが登録されていません）';
@@ -28,7 +29,7 @@ export default function RichMenuSettings({data,busy,act}:{data:Data;busy:boolean
       const assigned = data.contacts.find(c => c.key === contactKey && c.url);
       const fallback = contactKey && contactKey !== 'miyanaga' && !assigned;
       const owner = assigned ?? data.contacts.find(c => c.key === 'miyanaga');
-      description=`${fallback?'（登録がないため）':''}${owner?.label||'マネージャー'}の LINE（${action.uri}）が開きます`;
+      description=`${fallback?'（登録がないため）':''}${owner?.label||'宮永チームのリーダー'}の LINE（${action.uri}）が開きます`;
     }
     return {id:String(index),position,label,description};
   })||[];

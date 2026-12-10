@@ -74,8 +74,8 @@ it('宮永チームは左下に宮永さん、右下に石原さんを表示す�
   fireEvent.click(screen.getByText('ブロードバンド事業・宮永チーム'));
   const dialog = within(screen.getByRole('dialog'));
   expect(dialog.getByRole('img')).toHaveAttribute('src','/api/system/line/richmenu-image?group=miyanaga');
-  expect(dialog.getByText(/左下.+マネージャー/)).toBeInTheDocument();
-  expect(dialog.getByText(/右下.+チームリーダー/)).toBeInTheDocument();
+  expect(dialog.getByText(/左下.+チームリーダー/)).toBeInTheDocument();
+  expect(dialog.getByText(/右下.+石原チーム/)).toBeInTheDocument();
   expect(dialog.getByText(/宮永さんの LINE/)).toBeInTheDocument();
   expect(dialog.getByText(/石原さんの LINE/)).toBeInTheDocument();
 });
