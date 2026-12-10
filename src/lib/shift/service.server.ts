@@ -224,58 +224,83 @@ export function deadlineText(month: string) {
   const date = d.toLocaleDateString("sv-SE", { timeZone: "Asia/Tokyo" });
   return `${Number(date.slice(5, 7))}月${Number(date.slice(8))}日(${d.toLocaleDateString("ja-JP", { timeZone: "Asia/Tokyo", weekday: "short" })}) 23:59`;
 }
+type AutoShiftNotice = { shift: "shift_open" | "shift_auto_remind"; text: string };
+
 export async function notifyShift(
   month: string,
   people: ShiftEmployee[],
   actor: string,
-  remind: boolean,
+  remind: boolean | AutoShiftNotice,
 ) {
-  const text = remind
+  const automatic = typeof remind === "object" ? remind : null;
+  const text = automatic ? automatic.text : remind
     ? `${Number(month.slice(5))}月のシフト希望の提出をお願いします。締切は${deadlineText(month)} です。公式LINEのメニューの［シフト］から提出できます。`
     : `${Number(month.slice(5))}月のシフトが確定しました。公式LINEのメニューの［シフト］から確認できます。`;
   let sent = 0,
     failed = 0,
     unlinked = 0;
-  for (const person of people) {
+  const linked = people.flatMap(person => {
     if (!person.line_user_id || person.line_link_source === "unfollowed") {
       unlinked++;
-      continue;
+      return [];
     }
+    return [{ person, lineUserId: person.line_user_id }];
+  });
+  const batchSize = automatic ? 500 : 1;
+  for (let offset = 0; offset < linked.length; offset += batchSize) {
+    const batch = linked.slice(offset, offset + batchSize);
     let status = "sent",
       error: string | null = null;
     try {
-      await pushLineStaff([person.line_user_id], text);
-      sent++;
+      await pushLineStaff(batch.map(({ lineUserId }) => lineUserId), text);
+      sent += batch.length;
     } catch {
       status = "failed";
       error = "送信できませんでした。";
-      failed++;
+      failed += batch.length;
     }
+    const rows = batch.map(({ person, lineUserId }) => ({
+      work_date: month + "-01",
+      shift: automatic?.shift ?? (remind ? "shift_remind" : "shift_confirm"),
+      employee_id: person.employee_id,
+      employee_number: person.employee_number || "",
+      line_user_id: lineUserId,
+      message: text,
+      status,
+      error,
+      sent_by_employee_id: actor,
+    }));
     check(
       await db()
         .from("system_line_staff_message")
-        .insert({
-          work_date: month + "-01",
-          shift: remind ? "shift_remind" : "shift_confirm",
-          employee_id: person.employee_id,
-          employee_number: person.employee_number || "",
-          line_user_id: person.line_user_id,
-          message: text,
-          status,
-          error,
-          sent_by_employee_id: actor,
-        }),
+        .insert(automatic ? rows : rows[0]),
     );
+    if (automatic && error) {
+      failed += linked.length - offset - batch.length;
+      break;
+    }
   }
   return { sent, failed, unlinked };
 }
+export async function shiftPeople(month: string) {
+  return (await employees()).filter(p => p.shift_mode !== "default" || month >= DEFAULT_SHIFT_START_MONTH);
+}
+
+export function unsubmittedShiftPeople(
+  people: ShiftEmployee[],
+  submissions: { employee_id: string }[],
+) {
+  const submitted = new Set(submissions.map(s => s.employee_id));
+  return people.filter(p => !submitted.has(p.employee_id));
+}
+
 export async function teamShift(
   month: string,
   action: string,
   body: Record<string, unknown>,
   actor: { employee_id: string; name: string; userId: string },
 ) {
-  const people = (await employees()).filter(p => p.shift_mode !== "default" || month >= DEFAULT_SHIFT_START_MONTH),
+  const people = await shiftPeople(month),
     data = await readMonth(month);
   if (action === "read" && people.some(p => p.shift_mode === "default")) {
     const patterns = await readDefaultPatterns();
@@ -364,9 +389,7 @@ export async function teamShift(
   if (action === "remind")
     return notifyShift(
       month,
-      people.filter(
-        (p) => !data.submissions.some((s) => s.employee_id === p.employee_id),
-      ),
+      unsubmittedShiftPeople(people, data.submissions),
       actor.employee_id,
       true,
     );
