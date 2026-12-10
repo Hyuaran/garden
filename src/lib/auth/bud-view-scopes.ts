@@ -1,11 +1,12 @@
 import { GARDEN_ROLE_ORDER, isRoleAtLeast } from "@/app/root/_constants/types";
 import type { SystemViewScope } from "./system-view-scopes";
 
-// Bud は役職の最低条件に加えて bud_has_access が必要。実際の既定はサーバーで渡す。
+// 給与試算は管理表ポータルから移設した画面のため、Bud の利用登録を求めない。
+export const BUD_PAYROLL_ESTIMATE_SCOPE = "bud-payroll-estimate";
 export const BUD_DEFAULT_ROLES = GARDEN_ROLE_ORDER.filter(role => isRoleAtLeast(role, "staff"));
 export const BUD_PAGES = [
   ["dashboard", "ダッシュボード"], ["receivables", "入金管理"], ["invoices", "請求書管理"],
-  ["expenses", "経費精算"], ["payroll", "給与管理"], ["transfers", "振込管理"],
+  ["expenses", "経費精算"], ["payroll-estimate", "給与試算"], ["payroll", "給与管理"], ["transfers", "振込管理"],
   ["journal", "仕訳帳"], ["statements", "明細"], ["profit", "損益管理"],
   ["masters", "マスタ管理"], ["audit", "監査ログ"], ["settings", "設定"],
 ] as const;

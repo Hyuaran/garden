@@ -40,7 +40,7 @@ describe("KanriPortalPage", () => {
     expect(screen.getByText("閲覧権限がありません")).toBeInTheDocument();
   });
 
-  it("shows only payroll tab to staff", async () => {
+  it.each(["staff", "outsource"])("denies the portal to %s", async role => {
     mocks.createServerClient.mockResolvedValue({
       auth: { getUser: () => Promise.resolve({ data: { user: { id: "user-1" } } }) },
       from: () => ({
@@ -48,7 +48,7 @@ describe("KanriPortalPage", () => {
           eq: () => ({
             eq: () => ({
               is: () => ({
-                maybeSingle: () => Promise.resolve({ data: { name: "一般 花子", garden_role: "staff" } }),
+                maybeSingle: () => Promise.resolve({ data: { name: "一般 花子", garden_role: role } }),
               }),
             }),
           }),
@@ -70,7 +70,8 @@ describe("KanriPortalPage", () => {
 
     render(await Page({ searchParams: Promise.resolve({}) }));
 
-    expect(screen.queryByRole("navigation", { name: "表示切替" })).not.toBeInTheDocument();
+    expect(screen.getByText("閲覧権限がありません")).toBeInTheDocument();
+    expect(mocks.getSupabaseAdmin).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "管理表" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "計算する" })).not.toBeInTheDocument();
   });

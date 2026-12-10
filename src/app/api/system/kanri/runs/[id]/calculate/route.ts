@@ -1,3 +1,5 @@
+import { budViewResponse } from "@/lib/auth/bud-view.server";
+import { BUD_PAYROLL_ESTIMATE_SCOPE } from "@/lib/auth/bud-view-scopes";
 import { missingKanriProducts } from "@/app/system/kanri/_lib/soil-points";
 import { loadKanriPoints } from "@/app/system/kanri/_lib/kanri-points.server";
 import { systemViewResponse } from "@/lib/auth/view-permission.server";
@@ -44,8 +46,13 @@ async function latestInputsForMonth(yearMonth: string) {
   return inputResult.error ? { data: null, error: inputResult.error } : { data: inputResult.data, error: null };
 }
 
-export async function POST(_request: Request, context: { params: Promise<{ id: string }> }) {
-  for (const scopeTab of ["kanri","jisseki","aporan","houhan","incentive","payroll"]) {
+export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+  const payrollOnly = new URL(request.url).searchParams.get("view") === "payroll-estimate";
+  if (payrollOnly) {
+    const denied = await budViewResponse(BUD_PAYROLL_ESTIMATE_SCOPE);
+    if (denied) return denied;
+  }
+  for (const scopeTab of ["kanri", "jisseki", "aporan", "houhan", "incentive"]) {
     const viewDenied = await systemViewResponse("system-kanri", scopeTab, true);
     if (viewDenied) return viewDenied;
   }
@@ -167,6 +174,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       { run_id: id, sheet: "payroll", grid: payroll, calculated_at: new Date().toISOString() },
     ], { onConflict: "run_id,sheet" });
   if (saveError) return NextResponse.json({ ok: false, error: "計算結果を保存できませんでした" }, { status: 500 });
+  if (payrollOnly) return NextResponse.json({ ok: true });
   const warnings = missingKanriProducts(sourceRows, points, range.yearMonth);
   return NextResponse.json({ ok: true, warnings, grid, houhan, jisseki, aporan, incentive, payroll });
 }

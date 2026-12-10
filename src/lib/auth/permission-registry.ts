@@ -348,7 +348,7 @@ export const PERMISSION_ENTRIES: PermissionEntry[] = [
   ...BUD_VIEW_SCOPES.map((scope): PermissionEntry => ({
     key: scope.pageKey + (scope.tabKey ? "-tab-" + scope.tabKey : "-view"), pageKey: scope.pageKey, tabKey: scope.tabKey,
     label: scope.tabKey ? BUD_VIEW_SCOPES.find(page => page.pageKey === scope.pageKey && !page.tabKey)?.label + "：" + scope.label : scope.label,
-    group: "Bud", kind: scope.tabKey ? "タブ" : "画面", allows: role => scope.defaultRoles.includes(role), source: "src/lib/auth/bud-view-scopes.ts（別途 bud_has_access 必須）",
+    group: "Bud", kind: scope.tabKey ? "タブ" : "画面", allows: role => scope.defaultRoles.includes(role), source: scope.pageKey === "bud-payroll-estimate" ? "src/lib/auth/bud-view-scopes.ts" : "src/lib/auth/bud-view-scopes.ts（別途 bud_has_access 必須）",
   })),
   ...SYSTEM_VIEW_SCOPES.filter(scope => scope.pageKey !== "system-product-points").map((scope): PermissionEntry => ({
     key: `${scope.pageKey}${scope.tabKey ? `-tab-${scope.tabKey}` : "-view"}`,

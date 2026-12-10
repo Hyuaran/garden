@@ -15,7 +15,7 @@
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { budPageKey } from "@/lib/auth/bud-view-scopes";
+import { BUD_PAYROLL_ESTIMATE_SCOPE, budPageKey } from "@/lib/auth/bud-view-scopes";
 import { ModuleGate } from "../../_components/ModuleGate";
 
 const allowBudDevBypass = process.env.NODE_ENV !== "production";
@@ -25,7 +25,7 @@ export function BudModuleGateWrapper({ children, viewNavigation }: { children: R
   const isLoginPage = pathname === "/bud/login";
 
   const pageKey = budPageKey(pathname);
-  if (pageKey && viewNavigation?.[pageKey]) return <>{children}</>;
+  if (pageKey === BUD_PAYROLL_ESTIMATE_SCOPE || (pageKey && viewNavigation?.[pageKey])) return <>{children}</>;
 
   if (isLoginPage) return <>{children}</>;
 

@@ -11,7 +11,7 @@ export function resolveBudActivePath(pathname: string): string | null {
 export function budMenuIcon(href: string): SystemIcon {
   const icons: Record<string, SystemIcon> = {
     dashboard: "home", receivables: "salary", invoices: "document", expenses: "report",
-    payroll: "person", transfers: "shift", journal: "book", profit: "chart",
+    "payroll-estimate": "salary", payroll: "person", transfers: "shift", journal: "book", profit: "chart",
     bank: "portal", masters: "folder", audit: "clock", settings: "portal",
   };
   return icons[href.split("/").pop() ?? ""] ?? "document";

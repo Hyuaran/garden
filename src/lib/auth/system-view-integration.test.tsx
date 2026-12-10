@@ -48,7 +48,7 @@ describe("全対象の既定と継承", () => {
     expect(resolveCanView([], "system-docs", "", viewer)).toBe(true);
     expect(resolveCanView([], "system-docs", "", viewer, false)).toBe(false);
     expect(resolveCanView([setting("system-docs", "", [], ["EMP-1"])], "system-docs", "", viewer, false)).toBe(true);
-    expect(SYSTEM_VIEW_SCOPES.find(scope => scope.pageKey === "system-kanri" && !scope.tabKey)?.defaultRoles.includes("staff")).toBe(true);
+    expect(SYSTEM_VIEW_SCOPES.find(scope => scope.pageKey === "system-kanri" && !scope.tabKey)?.defaultRoles.includes("staff")).toBe(false);
     for (const role of GARDEN_ROLE_ORDER) expect(SYSTEM_VIEW_SCOPES.find(scope => scope.pageKey === "system-list" && !scope.tabKey)?.defaultRoles.includes(role)).toBe(isRoleAtLeast(role, "manager"));
   });
   it("未知の画面・タブは全権管理者にも拒否する", async () => {
@@ -115,11 +115,12 @@ describe("実際のページ・API の読み取りと書き込みの分離", () 
 });
 
 it("SQL の全 scope・既定役職が registry と一致し、全変更RPCが未知keyを先に拒否する", () => {
-  // 後から足した画面の scope は、その画面の migration に入っている
+  // 後から足した画面の scope は、その画面の migration に入っている。
+  const payrollSql = readFileSync("supabase/migrations/20261210000585_bud_payroll_estimate.sql", "utf8");
   const sql = readFileSync("supabase/migrations/20261104000516_attendance_corrections_kot_send.sql", "utf8") + readFileSync("supabase/migrations/20261103000511_shift_submit_confirm.sql", "utf8") + readFileSync("supabase/migrations/20261102000510_line_broadcast_templates.sql", "utf8") + readFileSync("supabase/migrations/20261026000005_system_view_scopes.sql", "utf8") + readFileSync("supabase/migrations/20261029000466_system_expense_report.sql", "utf8") + readFileSync("supabase/migrations/20261031000501_manual_operation_help_scope.sql", "utf8");
   for (const scope of SYSTEM_VIEW_SCOPES) {
     const roles = scope.defaultRoles.map(role => `'${role}'`).join(",");
-    expect(sql).toContain(`('${scope.pageKey}','${scope.tabKey}','${permissionEntry(scope.pageKey, scope.tabKey)!.label}',array[${roles}]::text[])`);
+    expect(scope.pageKey === "system-kanri" && !scope.tabKey ? payrollSql : sql).toContain(`('${scope.pageKey}','${scope.tabKey}','${permissionEntry(scope.pageKey, scope.tabKey)!.label}',array[${roles}]::text[])`);
   }
   expect(sql).toContain("where page_key=p_page and tab_key=p_tab");
   expect(sql).toContain("if not found then raise exception 'unknown scope' using errcode='22023'");

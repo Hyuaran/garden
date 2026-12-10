@@ -29,32 +29,8 @@ describe("system kanri inputs route", () => {
   it("saves manual inputs against the latest monthly run", async () => {
     mocks.requireManager.mockResolvedValue({ userId: "user-1" });
     const saved = { hoursByTeamByDate: { team: { "2026-09-01": 5 } }, openRateByTeamByProduct: { team: { product: 0.8 } } };
-    const admin = {
-      from: vi.fn((table: string) => {
-        if (table === "system_kanri_run") {
-          return {
-            select: () => ({
-              gte: () => ({
-                lte: () => ({
-                  order: () => ({
-                    limit: () => ({
-                      maybeSingle: () => Promise.resolve({ data: { id: "run-1", target_date: "2026-09-01" }, error: null }),
-                    }),
-                  }),
-                }),
-              }),
-            }),
-          };
-        }
-        return {
-          upsert: vi.fn((row: unknown) => ({
-            select: () => ({
-              single: () => Promise.resolve({ data: { grid: saved, row }, error: null }),
-            }),
-          })),
-        };
-      }),
-    };
+    const run = { id: "run-1", target_date: "2026-09-01" };
+    const admin = { rpc: vi.fn().mockResolvedValue({ data: { inputs: saved, run }, error: null }) };
     mocks.getSupabaseAdmin.mockReturnValue(admin);
     const { PUT } = await import("./route");
 
@@ -66,6 +42,10 @@ describe("system kanri inputs route", () => {
 
     expect(response.status).toBe(200);
     expect(body.inputs).toEqual(saved);
+    expect(body.run).toEqual(run);
+    expect(admin.rpc).toHaveBeenCalledWith("system_kanri_save_month_inputs", expect.objectContaining({
+      p_month: "2026-09-01", p_portal_inputs: saved,
+    }));
   });
 
   it("loads the newest saved monthly inputs even when the latest run has none", async () => {

@@ -9,6 +9,7 @@ const BUD_GARDEN_PAGE_MENU_BASE: BudMenuItem[] = [
   { label: "入金管理", href: "/bud/receivables", icon: BUD_ICON, preview: true },
   { label: "請求書管理", href: "/bud/invoices", icon: BUD_ICON, preview: true },
   { label: "経費精算", href: "/bud/expenses", icon: BUD_ICON },
+  { label: "給与試算", href: "/bud/payroll-estimate", icon: BUD_ICON },
   { label: "給与管理", href: "/bud/payroll", icon: BUD_ICON, preview: true },
   { label: "振込管理", href: "/bud/transfers", icon: BUD_ICON, preview: true },
   { label: "仕訳帳", href: "/bud/journal", icon: BUD_ICON, preview: true },

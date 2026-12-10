@@ -2,7 +2,7 @@
 import { GlobalSearchButton } from "@/app/_components/search/GlobalSearch";
 import { PageSearchProvider, PageSearchActions } from "@/app/system/_components/PageSearchSlot/PageSearchSlot";
 
-import { budPageKey } from "@/lib/auth/bud-view-scopes";
+import { BUD_PAYROLL_ESTIMATE_SCOPE, budPageKey } from "@/lib/auth/bud-view-scopes";
 import { createBrowserClient } from "@/app/_lib/supabase/browser";
 import FontSizeButton from "@/app/system/_components/FontSizeButton";
 import { HeaderViewProvider, HeaderViewSlot } from "@/app/system/_components/HeaderViewToggle";
@@ -52,6 +52,9 @@ export function BudShachoShell({ children, viewNavigation }: { children: ReactNo
     return () => { cancelled = true; };
   }, [broadbandUserId]);
   const canViewBroadband = !!broadbandUserId && broadbandAccess?.userId === broadbandUserId && broadbandAccess.allowed;
+  const payrollOnly = viewNavigation?.[BUD_PAYROLL_ESTIMATE_SCOPE] === true &&
+    !Object.entries(viewNavigation).some(([key, allowed]) => key !== BUD_PAYROLL_ESTIMATE_SCOPE && allowed) &&
+    !canViewBroadband && !["admin", "super_admin"].includes(gardenRole ?? "");
   const activePath = resolveBudActivePath(pathname);
   const visibleModules = new Set(getVisibleModules(gardenRole ?? "guest").map((module) => module.toLowerCase()));
   const themeLabel = theme === "dark" ? "ライトにする" : "ダークにする";
@@ -88,7 +91,7 @@ export function BudShachoShell({ children, viewNavigation }: { children: ReactNo
       if ((event.target as HTMLElement).closest("a")) setDrawerOpen(false);
     }}>
       <div className={styles.navLabel}>メニュー</div>
-      {BUD_GARDEN_PAGE_MENU.filter(menu => { const key = budPageKey(menu.href); return !key || !viewNavigation || viewNavigation[key] === true; }).filter(menu => menu.href !== "/bud/profit/broadband" || canViewBroadband).map((menu) => menu.divider
+      {BUD_GARDEN_PAGE_MENU.filter(menu => { const key = budPageKey(menu.href); if (payrollOnly) return key === BUD_PAYROLL_ESTIMATE_SCOPE; return !key || !viewNavigation || viewNavigation[key] === true; }).filter(menu => menu.href !== "/bud/profit/broadband" || canViewBroadband).map((menu) => menu.divider
         ? <hr key={menu.href} className={styles.divider} />
         : <Link key={menu.href} href={menu.href} className={[activePath === menu.href ? systemStyles.active : "", menu.preview ? styles.preview : ""].join(" ")} aria-description={menu.preview ? "準備中の画面" : undefined} aria-current={activePath === menu.href ? "page" : undefined}>
             <MenuIcon icon={budMenuIcon(menu.href)} /><span>{menu.label}</span>

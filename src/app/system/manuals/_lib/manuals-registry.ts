@@ -129,7 +129,7 @@ const MANUAL_PATHS: Record<string, string[]> = {
     "/system/deliveries"
   ],
   "system/kanri": [
-    "/system/kanri"
+    "/system/kanri", "/bud/payroll-estimate"
   ],
   "system/list": [
     "/system/list"

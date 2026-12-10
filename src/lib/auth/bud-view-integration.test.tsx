@@ -37,7 +37,7 @@ describe("Bud の全画面・タブ", () => {
     it(`${scope.pageKey}/${scope.tabKey}: 8役職×Bud登録有無の従来の入口・役職/個人の拡張・制限`, async () => {
       for (const role of GARDEN_ROLE_ORDER) for (const registered of [false, true]) {
         state.role = role; state.registered = registered; state.rows = [];
-        const original = isRoleAtLeast(role, "staff") && (registered || ["admin", "super_admin"].includes(role)) && (scope.tabKey !== "deleted" || role === "super_admin");
+        const original = isRoleAtLeast(role, "staff") && (scope.pageKey === "bud-payroll-estimate" || registered || ["admin", "super_admin"].includes(role)) && (scope.tabKey !== "deleted" || role === "super_admin");
         expect(await canViewBud(scope.pageKey, scope.tabKey)).toBe(original);
         state.rows = [setting(scope.pageKey, scope.tabKey, [role])];
         expect(await canViewBud(scope.pageKey, scope.tabKey)).toBe(true);
@@ -111,7 +111,8 @@ it("非許可HTMLを内容ごと取り除き、最初の許可タブへ切り替
 });
 it("migration の scope と登録が一致し、書込みRLS・既存2画面を変更しない", () => {
   const sql = readFileSync("supabase/migrations/20261026000007_bud_view_scopes.sql", "utf8");
-  for (const scope of BUD_VIEW_SCOPES) expect(sql).toContain(`('${scope.pageKey}','${scope.tabKey}'`);
+  const payrollSql = readFileSync("supabase/migrations/20261210000585_bud_payroll_estimate.sql", "utf8");
+  for (const scope of BUD_VIEW_SCOPES) expect(scope.pageKey === "bud-payroll-estimate" ? payrollSql : sql).toContain(`('${scope.pageKey}','${scope.tabKey}'`);
   expect(sql).not.toMatch(/for (insert|update|delete)|create or replace function public.bud_has_access/i);
   expect(sql).not.toMatch(/'bud-bank'|'bud-broadband'|bud_mf_group_viewers|bud_bb_viewers/);
   expect(sql).toContain("as restrictive for select"); expect(sql).toContain("termination_date");

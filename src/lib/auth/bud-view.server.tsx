@@ -3,7 +3,7 @@ import SystemTabs from "@/app/system/_components/SystemTabs/SystemTabs";
 import "server-only";
 import type { ReactNode } from "react";
 import { cache } from "react";
-import { BUD_PAGES, BUD_TABS, BUD_DEFAULT_ROLES } from "./bud-view-scopes";
+import { BUD_PAGES, BUD_TABS, BUD_DEFAULT_ROLES, BUD_PAYROLL_ESTIMATE_SCOPE } from "./bud-view-scopes";
 import { canView, viewPermissionContext, ViewPermissionError } from "./view-permission.server";
 import { SystemViewProvider } from "@/app/system/_components/ViewPermissionButton/SystemViewContext";
 import { BudViewChrome } from "@/app/bud/_components/BudViewChrome";
@@ -15,6 +15,10 @@ export const budViewContext = cache(async () => {
   return { ...context, defaultAllowed: access.data === true && BUD_DEFAULT_ROLES.includes(context.viewer.role) };
 });
 export async function canViewBud(pageKey: string, tabKey?: string): Promise<boolean> {
+  if (pageKey === BUD_PAYROLL_ESTIMATE_SCOPE) {
+    const { viewer } = await viewPermissionContext();
+    return canView(pageKey, tabKey ?? "", viewer);
+  }
   const context = await budViewContext();
   const tabs = tabKey === undefined ? BUD_TABS[pageKey.slice(4)] ?? [] : [];
   return tabs.length
@@ -50,7 +54,7 @@ export async function budWriteResponse() {
 }
 export async function BudView({ pageKey, tabKey, children }: { pageKey: string; tabKey?: string; children: ReactNode }) {
   try {
-    const context = await budViewContext();
+    const context = await viewPermissionContext();
     if (!await canViewBud(pageKey, tabKey)) return <main><div className="garden-help-heading"><h1>閲覧権限がありません</h1><HelpButton /></div><SystemTabs /></main>;
     const tabs = await Promise.all((BUD_TABS[pageKey.slice(4)] ?? []).map(async ([key, label]) => ({ key, label, allowed: await canViewBud(pageKey, key), canAdd: false })));
     return <SystemViewProvider value={{ pageKey, admin: context.viewer.role === "super_admin", tabs, canAdd: false }}><BudViewChrome tabKey={tabKey}>{children}</BudViewChrome></SystemViewProvider>;

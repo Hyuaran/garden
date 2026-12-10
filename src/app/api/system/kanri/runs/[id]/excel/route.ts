@@ -20,7 +20,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   const manager = await requireViewEmployee("system-kanri", "", "manager");
   if (!manager) return NextResponse.json({ ok: false }, { status: 403 });
   const { viewer } = await viewPermissionContext();
-  const sheetsAllowed = await Promise.all(RESULT_SHEETS.map(sheet => canView("system-kanri", sheet, viewer, true)));
+  const sheetsAllowed = await Promise.all(RESULT_SHEETS.filter(sheet => sheet !== "payroll").map(sheet => canView("system-kanri", sheet, viewer, true)));
   if (sheetsAllowed.some(allowed => !allowed)) return NextResponse.json({ ok: false }, { status: 403 });
   const { id } = await context.params;
   const admin = getSupabaseAdmin();

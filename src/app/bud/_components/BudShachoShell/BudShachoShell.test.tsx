@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { BUD_GARDEN_PAGE_MENU } from "../bud-garden-menu";
 import { resolveBudActivePath } from "./bud-navigation";
 
-const mocks = vi.hoisted(() => ({ pathname: "/bud/expenses/review", signOut: vi.fn(), toggleTheme: vi.fn(), rpc: vi.fn().mockResolvedValue({data:true,error:null}) }));
+const mocks = vi.hoisted(() => ({ pathname: "/bud/expenses/review", role: "super_admin", signOut: vi.fn(), toggleTheme: vi.fn(), rpc: vi.fn().mockResolvedValue({data:true,error:null}) }));
 vi.mock("@/app/_lib/supabase/browser",()=>({createBrowserClient:()=>({rpc:mocks.rpc})}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }), useSearchParams: () => new URLSearchParams(window.location.search), usePathname: () => mocks.pathname }));
 vi.mock("../BudGate", () => ({ BudGate: ({ children }: { children: React.ReactNode }) => children }));
@@ -11,7 +11,7 @@ vi.mock("@/app/_components/notices/NoticeProvider", () => ({ useNotices: () => (
 vi.mock("next/image", () => ({ default: ({ unoptimized: _, ...props }: Record<string, unknown>) => <img {...props} /> }));
 vi.mock("@/app/_lib/theme/ThemeProvider", () => ({ useTheme: () => ({ theme: "light", toggleTheme: mocks.toggleTheme }) }));
 vi.mock("../../_state/BudStateContext", () => ({ useBudState: () => ({
-  gardenRole: "super_admin", budRole: "admin", sessionUser: { name: "利用者", user_id: "u" }, signOut: mocks.signOut,
+  gardenRole: mocks.role, budRole: "admin", sessionUser: { name: "利用者", user_id: "u" }, signOut: mocks.signOut,
 }) }));
 
 import { BudShachoShell } from "./BudShachoShell";
@@ -22,7 +22,7 @@ describe("BudShachoShell", () => {
     render(<BudShachoShell>本文</BudShachoShell>);
     await screen.findByRole("link",{name:"事業の収支"});
     const check=()=>{for(const item of BUD_GARDEN_PAGE_MENU.filter(i=>!i.divider)) {
-      const preview=!["/bud/expenses","/bud/profit/broadband","/bud/bank"].includes(item.href);
+      const preview=!["/bud/expenses","/bud/payroll-estimate","/bud/profit/broadband","/bud/bank"].includes(item.href);
       expect(!!item.preview).toBe(preview);
       for(const link of screen.getAllByRole("link",{name:item.label})) {
         expect(link).toHaveAttribute("href",item.href);
@@ -32,6 +32,20 @@ describe("BudShachoShell", () => {
     }};
     check();fireEvent.click(screen.getByRole("button",{name:"メニューを開く"}));check();
     fireEvent.click(screen.getByRole("button",{name:"閉じる"}));mocks.pathname="/bud/expenses/review";
+  });
+  it("shows only payroll estimate with payroll-only access", async () => {
+    mocks.pathname = "/bud/payroll-estimate";
+    mocks.role = "staff";
+    mocks.rpc.mockResolvedValueOnce({data:false,error:null});
+    try {
+      render(<BudShachoShell viewNavigation={{"bud-payroll-estimate":true,"bud-payroll":false}}>本文</BudShachoShell>);
+      const nav = screen.getByRole("navigation", { name: "Budメニュー" });
+      await waitFor(() => expect(within(nav).getAllByRole("link").map(link => link.textContent)).toEqual(["給与試算"]));
+      expect(within(nav).getByRole("link", {name:"給与試算"})).toHaveAttribute("aria-current", "page");
+    } finally {
+      mocks.role = "super_admin";
+      mocks.pathname = "/bud/expenses/review";
+    }
   });
   it.each([false, true])("uses RPC result for broadband menu: %s", async allowed => {
     mocks.rpc.mockResolvedValueOnce({data:allowed,error:null});

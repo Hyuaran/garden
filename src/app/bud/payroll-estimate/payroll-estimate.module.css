@@ -1,0 +1,27 @@
+.page { min-width: 0; max-width: 100%; }
+.line { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-block: .75rem; }
+.line > :first-child { margin-inline-end: auto; }
+.line button, .line select, .modal input {
+  min-height: 2.4rem;
+  border: 1px solid var(--line, GrayText);
+  border-radius: .55rem;
+  background: var(--card, Canvas);
+  color: var(--ink, CanvasText);
+  padding: .3rem .65rem;
+  font: inherit;
+}
+.line button:disabled { opacity: .55; }
+.table :is(th, td):not(:last-child) { border-inline-end: 1px solid var(--line, GrayText); }
+.table tbody tr:nth-child(even) { --payroll-row: color-mix(in srgb, var(--card, Canvas), var(--ink, CanvasText) 6%); }
+.table tbody td { background: var(--payroll-row, var(--card, Canvas)); }
+.table tbody td:first-child { background: var(--payroll-row, var(--card, Canvas)); }
+.table tbody tr[tabindex]:hover td, .table tbody tr[tabindex]:focus-visible td {
+  background: color-mix(in srgb, var(--payroll-row, var(--card, Canvas)), var(--teal, #0ea5a0) 10%);
+}
+.fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem .75rem; }
+.fields label { display: grid; align-content: end; gap: .2rem; font-size: .875rem; }
+.fields input { width: 100%; min-width: 0; }
+.error { color: var(--danger, #b42318); font-weight: 600; }
+:global([data-theme=dark]) .error { color: var(--danger, #ff9c96); }
+.modal :global(.garden-modal-body) { scrollbar-width: none; }
+.modal .primary { background: var(--teal-strong, #087b75); color: white; }

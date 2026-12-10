@@ -2,21 +2,21 @@ import "@/lib/auth/__tests__/system-view-fixture";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  requireStaff: vi.fn(),
+  requireManager: vi.fn(),
   getSupabaseAdmin: vi.fn(),
 }));
 
-vi.mock("@/app/system/mypage/_lib/submission-server", () => ({ requireStaff: mocks.requireStaff }));
+vi.mock("@/app/system/mypage/_lib/submission-server", () => ({ requireManager: mocks.requireManager }));
 vi.mock("@/lib/supabase/admin", () => ({ getSupabaseAdmin: mocks.getSupabaseAdmin }));
 
 describe("system kanri result route", () => {
   beforeEach(() => {
-    mocks.requireStaff.mockReset();
+    mocks.requireManager.mockReset();
     mocks.getSupabaseAdmin.mockReset();
   });
 
-  it("rejects users below staff", async () => {
-    mocks.requireStaff.mockResolvedValue(null);
+  it("rejects users below manager", async () => {
+    mocks.requireManager.mockResolvedValue(null);
     const { GET } = await import("./route");
 
     const response = await GET(new Request("http://localhost/api/system/kanri/runs/run-1/result?sheet=kanri"), {
@@ -27,7 +27,7 @@ describe("system kanri result route", () => {
   });
 
   it("returns a saved result", async () => {
-    mocks.requireStaff.mockResolvedValue({ userId: "user-1" });
+    mocks.requireManager.mockResolvedValue({ userId: "user-1" });
     mocks.getSupabaseAdmin.mockReturnValue({
       from: () => ({
         select: () => ({

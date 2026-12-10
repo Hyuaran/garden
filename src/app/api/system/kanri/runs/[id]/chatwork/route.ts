@@ -18,7 +18,7 @@ type RunRow = {
 };
 
 export async function POST(_request: Request, context: { params: Promise<{ id: string }> }) {
-  for (const scopeTab of ["kanri","jisseki","aporan","houhan","incentive","payroll"]) {
+  for (const scopeTab of ["kanri","jisseki","aporan","houhan","incentive"]) {
     const viewDenied = await systemViewResponse("system-kanri", scopeTab, true);
     if (viewDenied) return viewDenied;
   }

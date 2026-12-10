@@ -26,14 +26,13 @@ export const SYSTEM_VIEW_SCOPES: SystemViewScope[] = [
   scope("haken", "派遣管理", manager),
   scope("product-points", "付与ポイント表", manager),
   scope("sites", "コーポレートサイト", staff), scope("deliveries", "自動配信"),
-  scope("kanri", "管理表ポータル", staff), scope("list", "リストマスタ", manager),
+  scope("kanri", "管理表ポータル", manager), scope("list", "リストマスタ", manager),
   ...([ ["input", "入力する"], ["auto", "自動で動いている"], ["host", "ホスト PC で動いている"], ["kintone", "Kintone に入れたしかけ"] ] as const).map(([key, label]) => scope("forms", label, staff, key)),
   ...([ ["sites", "サイト一覧"], ["news", "お知らせ"] ] as const).map(([key, label]) => scope("sites", label, staff, key)),
   ...([ ["list", "リスト"], ["upload", "アップロード"], ["analysis", "分析"], ["history", "履歴検索"], ["internal-block", "自社アポ禁"], ["guide", "管理方法"] ] as const).map(([key, label]) => scope("list", label, manager, key)),
   ...([ ["browse", "契約書"], ["register", "登録"] ] as const).map(([key, label]) => scope("contracts", label, manager, key)),
   ...([ ["employees", "従業員ごと"], ["lists", "リストごと"], ["definitions", "定義方法"], ["webinbound", "WEBインバウンド"] ] as const).map(([key, label]) => scope("call-metrics", label, staff, key)),
   ...([ ["kanri", "管理表"], ["jisseki", "実績管理"], ["aporan", "アポラン"], ["houhan", "訪問販売"], ["incentive", "インセ計算"], ["settings", "設定"] ] as const).map(([key, label]) => scope("kanri", label, manager, key)),
-  scope("kanri", "給与試算", staff, "payroll"),
   ...([ ["operation", "使い方", all], ["summary", "要点", ["super_admin"]], ["overview", "仕組み", ["super_admin"]], ["engineer", "仕様", ["super_admin"]], ["claude", "Claude 用", ["super_admin"]] ] as const).map(([key, label, roles]) => scope("manuals", label, roles, key)),
 ];
 

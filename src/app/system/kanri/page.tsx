@@ -5,7 +5,8 @@ import { withSystemView } from "@/lib/auth/system-view-page.server";
 import { redirect } from "next/navigation";
 import { createServerClient } from "@/app/_lib/supabase/server";
 import { isRoleAtLeast, type GardenRole } from "@/app/root/_constants/types";
-import SystemBreadcrumb from "@/app/system/_components/SystemBreadcrumb/SystemBreadcrumb";
+import HelpButton from "@/app/system/_components/HelpButton/HelpButton";
+import SystemTabs from "@/app/system/_components/SystemTabs/SystemTabs";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { isEmployeeActive } from "@/lib/auth/employee-access";
 import { monthRange, tokyoToday } from "./_lib/kanri-core";
@@ -40,6 +41,7 @@ async function KanriPortalPage({
   const role = String(employee.garden_role ?? "staff") as GardenRole;
 
   const canWrite = isRoleAtLeast(role, "manager");
+  if (!canWrite) return <main style={{ padding: 32 }}><div className="garden-help-heading"><h1>閲覧権限がありません</h1><HelpButton /></div><SystemTabs /></main>;
 
   const params = await searchParams;
   const requestedDate = Array.isArray(params?.date) ? params?.date[0] : params?.date;
