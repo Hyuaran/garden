@@ -226,7 +226,7 @@ export class KotApiClientError extends Error {
 // 内部ヘルパ
 // ------------------------------------------------------------
 
-async function kotFetchViaRelay<T>(path: string, timeoutMs = 25_000): Promise<T> {
+export async function kotFetchViaRelay<T>(path: string, timeoutMs = 25_000): Promise<T> {
   try {
     const { enqueueRelayJob, getRelayHeartbeat, isRelayAlive, waitRelayJob } = await import("@/lib/relay/queue.server");
     if (!isRelayAlive(await getRelayHeartbeat())) {
@@ -354,10 +354,10 @@ export function kotDailySchedulesPath(division: string, date: string) {
   return "/daily-schedules?" + new URLSearchParams({ division, ondivision: "true", start: date, end: date });
 }
 
-export async function fetchKotDailySchedules(division: string, date: string): Promise<unknown> {
+export async function fetchKotDailySchedules(division: string, date: string, timeoutMs?: number): Promise<unknown> {
   assertKotAvailable();
   try {
-    return await kotFetchViaRelay<unknown>(kotDailySchedulesPath(division, date));
+    return await kotFetchViaRelay<unknown>(kotDailySchedulesPath(division, date), timeoutMs);
   } catch (error) {
     if (error instanceof KotApiClientError && error.code === "PARSE_ERROR" && error.httpStatus === 200) return [];
     throw error;

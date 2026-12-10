@@ -25,7 +25,7 @@ export async function GET() {
         .select('id,sent_at,scheduled_at,created_by,title,tag_ids,recipient_count,sent_count,failed_count,recipients,body,images,text_position,messages')
         .gte('sent_at', since).lte('sent_at', now.toISOString()).order('sent_at', { ascending: false }).order('id').range(from, to)),
       readPages<StaffMessageLog>((from, to) => db.from('system_line_staff_message')
-        .select('id,sent_at,work_date,shift,employee_id,employee_number,message,status')
+        .select('id,sent_at,work_date,shift,employee_id,employee_number,message,status,sent_by_employee_id')
         .in('status', ['sent', 'failed']).gte('sent_at', since).lte('sent_at', now.toISOString())
         .order('sent_at', { ascending: false }).order('id').range(from, to)),
       readPages<{ id: string; name: string }>((from, to) => db.from('system_line_tag')

@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { TOMORROW_SHIFT_ACTOR } from "./tomorrow-shift";
 import { buildSendList, type BroadcastLog, type StaffMessageLog } from './send-list';
 
 it('自動・手動・予約を新しい順に並べ、分・対象月・本文・種類が合う行をまとめる', () => {
@@ -31,4 +32,17 @@ it('自動・手動・予約を新しい順に並べ、分・対象月・本文�
   });
   expect(rows[5]).toMatchObject({ kind: '一斉送信', target: '営業' });
   expect(rows[7]).toMatchObject({ kind: '雇用契約書のお知らせ' });
+});
+
+it("明日のシフト連絡を自動として表示し、手動と混在させない", () => {
+  const manual: StaffMessageLog = {
+    id: "1", shift: "14-21", work_date: "2026-12-11", message: "シフト連絡",
+    sent_at: "2026-12-10T01:00:00Z", employee_id: "A", employee_number: "0101", status: "sent",
+    sent_by_employee_id: "staff",
+  };
+  const auto = { ...manual, id: "2", sent_by_employee_id: TOMORROW_SHIFT_ACTOR };
+  expect(buildSendList([], [manual, auto], new Map(), new Map())).toMatchObject([
+    { method: "手動", kind: "出勤表のシフト連絡", count: 1 },
+    { method: "自動", kind: "明日のシフト連絡", count: 1 },
+  ]);
 });

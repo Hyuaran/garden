@@ -308,3 +308,7 @@ export function nextDateWithPlan(rows: KotDailyRow[], fromDate: string) {
   const plannedDates = [...new Set(rows.filter(hasPlan).map((row) => row.date))].sort();
   return plannedDates.find((date) => date >= fromDate) ?? fromDate;
 }
+
+export function tomorrowJst(now: Date) {
+  return new Date(now.getTime() + 86_400_000).toLocaleDateString("sv-SE", { timeZone: "Asia/Tokyo" });
+}

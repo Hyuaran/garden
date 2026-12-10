@@ -1,3 +1,4 @@
+import { TOMORROW_SHIFT_ACTOR } from "./tomorrow-shift";
 import { storedBroadcastMessages, type BroadcastContentRow, type BroadcastMessage } from './broadcast-messages';
 import type { BroadcastRecipient } from './tags';
 
@@ -36,6 +37,7 @@ export type StaffMessageLog = {
   employee_id: string | null;
   employee_number: string;
   message: string;
+  sent_by_employee_id?: string | null;
   status: 'sent' | 'failed' | 'unlinked';
 };
 
@@ -75,10 +77,11 @@ export function buildSendList(
   for (const log of staffMessages) {
     if (log.status === 'unlinked') continue;
     const minute = Math.floor(Date.parse(log.sent_at) / 60_000);
-    const key = JSON.stringify([log.shift, log.work_date, log.message, minute]);
+    const tomorrowShift = log.sent_by_employee_id === TOMORROW_SHIFT_ACTOR;
+    const key = JSON.stringify([log.shift, log.work_date, log.message, minute, tomorrowShift]);
     let row = groups.get(key);
     if (!row) {
-      const source = Object.hasOwn(shiftKinds, log.shift) ? shiftKinds[log.shift] : {
+      const source = tomorrowShift ? { kind: "明日のシフト連絡", method: "自動" as const } : Object.hasOwn(shiftKinds, log.shift) ? shiftKinds[log.shift] : {
         kind: log.shift === '試し送り' ? '出勤表の試し送り' : '出勤表のシフト連絡',
         method: '手動' as const,
       };

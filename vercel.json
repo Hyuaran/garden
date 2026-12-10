@@ -42,6 +42,7 @@
     { "path": "/api/system/mf-stop-notice/cron", "schedule": "0 1 * * *" },
     { "path": "/api/root/kot-team-sync/cron", "schedule": "0 1 * * *" },
     { "path": "/api/cron/line-contract-notice", "schedule": "0 5 * * *" },
-    { "path": "/api/cron/shift-auto-notice", "schedule": "0 1 * * *" }
+    { "path": "/api/cron/shift-auto-notice", "schedule": "0 1 * * *" },
+    { "path": "/api/cron/line-tomorrow-shift", "schedule": "0 1 * * *" }
   ]
 }
