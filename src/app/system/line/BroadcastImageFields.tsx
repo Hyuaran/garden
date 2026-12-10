@@ -26,7 +26,7 @@ function ZoomableThumbnail({ image, number }: { image: BroadcastImage; number: n
       style={{ padding: 0, border: 0, background: 'none', cursor: 'zoom-in' }}>
       <Thumbnail image={image} number={number} />
     </button>
-    {open && <dialog ref={ref} aria-label={`画像 ${number}`} onClose={() => setOpen(false)} onClick={event => { event.stopPropagation(); ref.current?.close(); }}
+    {open && <dialog ref={ref} aria-label={`画像 ${number}`} onClose={event => { event.stopPropagation(); setOpen(false); }} onCancel={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); ref.current?.close(); }}
       style={{ width: '100vw', height: '100vh', maxWidth: 'none', maxHeight: 'none', margin: 0, padding: 0, border: 0, background: 'rgba(0,0,0,.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'zoom-out', overflow: 'hidden' }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={image.url} alt={`画像 ${number}`} style={{ maxWidth: '92vw', maxHeight: '92vh', objectFit: 'contain', background: '#fff' }} />
