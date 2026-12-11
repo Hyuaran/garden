@@ -43,7 +43,7 @@ describe("sites registry", () => {
   });
 
   it("counts sites by status bucket", () => {
-    expect(countByStatus(CORPORATE_SITES_DATA)).toEqual({ live: 22, pending: 3, planned: 0 });
+    expect(countByStatus(CORPORATE_SITES_DATA)).toEqual({ live: 24, pending: 1, planned: 0 });
   });
 
   it("normalizes addresses to the block number for Google Maps comparison", () => {

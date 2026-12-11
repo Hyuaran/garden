@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-12-01",
+  "as_of": "2026-12-11",
   "common": {
     "hosting": "Vercel (Pro team ヒュアラン)",
     "dns_policy": "B方式（NSごとVercel・メール系先行登録）",
@@ -95,8 +95,8 @@
       "notes": [
         "2026-12-01 東海林さんの「自社のLPサイトまとめ」から追加"
       ],
-      "company_id": "COMP-001",
-      "public_slug": "hyuaran"
+      "public_slug": "hyuaran",
+      "company_id": "COMP-001"
     },
     {
       "company": "株式会社ヒュアラン",
@@ -109,8 +109,8 @@
       "notes": [
         "2026-12-01 東海林さんの「自社のLPサイトまとめ」から追加"
       ],
-      "company_id": "COMP-001",
-      "public_slug": "hyuaran"
+      "public_slug": "hyuaran",
+      "company_id": "COMP-001"
     },
     {
       "company": "株式会社ヒュアラン",
@@ -123,8 +123,8 @@
       "notes": [
         "2026-12-01 東海林さんの「自社のLPサイトまとめ」から追加"
       ],
-      "company_id": "COMP-001",
-      "public_slug": "hyuaran"
+      "public_slug": "hyuaran",
+      "company_id": "COMP-001"
     },
     {
       "company": "株式会社ヒュアラン",
@@ -137,8 +137,8 @@
       "notes": [
         "2026-12-01 東海林さんの「自社のLPサイトまとめ」から追加"
       ],
-      "company_id": "COMP-001",
-      "public_slug": "hyuaran"
+      "public_slug": "hyuaran",
+      "company_id": "COMP-001"
     },
     {
       "company": "株式会社ヒュアラン",
@@ -151,8 +151,8 @@
       "notes": [
         "2026-12-01 東海林さんの「自社のLPサイトまとめ」から追加"
       ],
-      "company_id": "COMP-001",
-      "public_slug": "hyuaran"
+      "public_slug": "hyuaran",
+      "company_id": "COMP-001"
     },
     {
       "company": "株式会社ヒュアラン",
@@ -166,8 +166,8 @@
         "2026-12-01 東海林さんの「自社のLPサイトまとめ」から追加",
         "画面に運営会社の表示が無いため、関電業務の会社としてヒュアランに置いた（要確認）"
       ],
-      "company_id": "COMP-001",
-      "public_slug": "hyuaran"
+      "public_slug": "hyuaran",
+      "company_id": "COMP-001"
     },
     {
       "company": "株式会社ヒュアラン",
@@ -180,8 +180,8 @@
       "notes": [
         "2026-12-01 東海林さんの「自社のLPサイトまとめ」から追加"
       ],
-      "company_id": "COMP-001",
-      "public_slug": "hyuaran"
+      "public_slug": "hyuaran",
+      "company_id": "COMP-001"
     },
     {
       "company": "株式会社センターライズ",
@@ -241,18 +241,25 @@
       "product": "ARATA光",
       "domain": "ara-ta.net",
       "url": "https://ara-ta.net/hikari/",
-      "status": "pending_migration",
-      "stack": "static",
+      "status": "live",
+      "stack": "static（Google フォーム直送信）",
+      "github": "Hyuaran/ara-ta",
+      "vercel_project": "ara-ta",
       "mail": "M365",
       "old_server": {
         "plan": "RS",
-        "contract": "1698999"
+        "contract": "1698999",
+        "action": "解約保留（サイト掲載の support@ara-ta.net の受け皿を M365 に用意してから）"
       },
       "notes": [
-        "次の着手候補"
+        "URL 不変で Vercel 化（/hikari/・*.html）",
+        "申込・問い合わせは Google フォームへ直接送信（Kintone なし）",
+        "system.ara-ta.net（A 157.7.199.105）は別契約の VPS・用途要確認",
+        "サイト掲載の support@ara-ta.net は M365 に受け皿なし（要対応・2026-12-11 判明）"
       ],
       "public_slug": "arata",
       "company_id": "COMP-004",
+      "live_since": "2026-12-10",
       "notify_key": "arata-hikari"
     },
     {
@@ -418,9 +425,9 @@
         "ChatGPTデザイン（和モダン）",
         "Ichi光と同じドメイン・同じ Vercel プロジェクトの /company"
       ],
-      "company_id": "COMP-006",
+      "notify_key": "ichi-company",
       "public_slug": "ichi",
-      "notify_key": "ichi-company"
+      "company_id": "COMP-006"
     },
     {
       "company": "株式会社壱",
@@ -453,9 +460,9 @@
         "旧 Laravel+Vue を静的化し申込・問い合わせ API を Vercel 関数で再現",
         "https 正常化"
       ],
-      "company_id": "COMP-006",
+      "notify_key": "ichi-hikari",
       "public_slug": "ichi",
-      "notify_key": "ichi-hikari"
+      "company_id": "COMP-006"
     },
     {
       "company": "株式会社ストーンベース",
@@ -492,8 +499,8 @@
       "notes": [
         "2026-12-01 東海林さんの「自社のLPサイトまとめ」から追加"
       ],
-      "company_id": "COMP-007",
-      "public_slug": "stonebase"
+      "public_slug": "stonebase",
+      "company_id": "COMP-007"
     },
     {
       "company": "株式会社ストーンベース",
@@ -506,8 +513,8 @@
       "notes": [
         "2026-12-01 東海林さんの「自社のLPサイトまとめ」から追加"
       ],
-      "company_id": "COMP-007",
-      "public_slug": "stonebase"
+      "public_slug": "stonebase",
+      "company_id": "COMP-007"
     },
     {
       "company": "株式会社ストーンベース",
@@ -520,8 +527,8 @@
       "notes": [
         "2026-12-01 東海林さんの「自社のLPサイトまとめ」から追加"
       ],
-      "company_id": "COMP-007",
-      "public_slug": "stonebase"
+      "public_slug": "stonebase",
+      "company_id": "COMP-007"
     },
     {
       "company": "株式会社almalio",
@@ -529,18 +536,32 @@
       "product": "ウチのわんにゃんNET",
       "domain": "uchinowannyannet.com",
       "url": "https://uchinowannyannet.com/",
-      "status": "pending_migration",
-      "stack": "Laravel+Vue（PHP）",
-      "mail": "お名前メール（MX=mail1032.onamae.ne.jp・要移行）",
+      "status": "live",
+      "live_since": "2026-12-11",
+      "stack": "static（旧 Laravel+Vue を静的化）＋vercel-function",
+      "github": "Hyuaran/wannyan",
+      "vercel_project": "wannyan",
+      "kintone_app": 255,
+      "kintone_app_name": "わんにゃんNET受付（申込＋問い合わせ共用・受付種別で区別）",
+      "source": "わんにゃんNET-申込／わんにゃんNET-問い合わせ",
+      "chatwork_to": [
+        "上田基人",
+        "宮永ひかり",
+        "小泉翔",
+        "石原孝志朗"
+      ],
+      "mail": "M365（2026-12-11 切替・almalio.net 共有メールボックスの別名で受信）",
       "old_server": {
         "plan": "ベーシック",
         "contract": "2224542",
-        "action": "2026-10-22 移管着手（Ichi光と同方式で静的化＋Vercel関数）"
+        "action": "解約可（メール到達確認後・東海林さん OK 待ち。解約でドメイン永久無料特典が外れる）"
       },
       "notes": [
         "慎重に（almalioとの兼ね合い）",
         "almalio.net は会社HP作らず解約済",
-        "申込 /entry/send・問い合わせ /contact/send を Vercel 関数で再現する"
+        "申込 /api/entry/send・問い合わせ /api/contact/send（Vercel 関数）",
+        "2026-12-11 NS を Vercel へ切替・Search Console（hyuaran.group）登録済",
+        "2026-12-11 メールを M365 へ切替（info・support→アルマリオinfo／cs→アルマリオcs／keiri→アルマリオkeiri。転送用 2 アドレスは廃止）"
       ],
       "notify_key": "almalio-pet"
     }
