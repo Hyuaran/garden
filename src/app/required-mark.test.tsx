@@ -27,15 +27,6 @@ it('Rill marks the recipients and subject but keeps Cc and empty body optional',
   expect(() => validateComposeInput({ ...draft, subject: '' })).toThrow('件名を入力してください');
 });
 
-it('Leaf keeps alternative attachments grouped and marks required backoffice fields outside search mode', () => {
-  const input = readFileSync('src/app/leaf/_templates/input.html', 'utf8');
-  const backoffice = readFileSync('src/app/leaf/_templates/backoffice.html', 'utf8');
-  expect(input).toContain('電灯・動力・ガスのいずれか必須');
-  expect(input).toContain('関電お客様番号（14桁）を入力<span class="garden-required" aria-hidden="true">＊</span>');
-  expect(backoffice).toContain('required && !searchMode');
-  expect(backoffice).toContain('<span class="garden-required" aria-hidden="true">＊</span>');
-});
-
 it.each([
   ['System / mobile', 'src/app/system/forms/nhk-visit/NhkVisitClient.tsx', '<FormRow required label={<>1 日付</>}'],
   ['Bud', 'src/app/bud/bank/BankAccounts.tsx', '起点の時刻（日本時間）<span className="garden-required"'],

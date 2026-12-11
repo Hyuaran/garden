@@ -1,5 +1,6 @@
 "use client";
 import { useStoredView } from "@/lib/ui/useStoredView";
+import { usePolling } from "@/lib/hooks/usePolling";
 import HelpButton from "@/app/system/_components/HelpButton/HelpButton";
 import SystemTabs from "@/app/system/_components/SystemTabs/SystemTabs";
 import { useSystemView } from "@/app/system/_components/ViewPermissionButton/SystemViewContext";
@@ -495,21 +496,12 @@ export function ExpenseReviewPanel({ embedded = false }: { embedded?: boolean })
   // 一覧・削除済みのタブのボタンと入れ物は page.tsx の HTML にある（2026-10-27 にタブが共通部品になり、
   // .tab-nav へボタンを差し込む作りが動かなくなったため）。HTML は描き直されて入れ物が替わることがあるので、
   // ExpenseReviewEmbed と同じく 300ms ごとに今の入れ物を探して描き先を合わせる。データ読み込み(loaded)は待たない。
-  useEffect(() => {
-    if (!embedded) return;
-    const tick = () => {
-      const listHost = canViewList ? document.getElementById("tab-list") : null;
-      const deletedHost = canViewDeleted ? document.getElementById("tab-deleted") : null;
-      setListTabHost((current) => (current === listHost ? current : listHost));
-      setDeletedTabHost((current) => (current === deletedHost ? current : deletedHost));
-    };
-    const first = window.setTimeout(tick, 0);
-    const interval = window.setInterval(tick, 300);
-    return () => {
-      window.clearTimeout(first);
-      window.clearInterval(interval);
-    };
-  }, [embedded, canViewList, canViewDeleted]);
+  usePolling(() => {
+    const listHost = canViewList ? document.getElementById("tab-list") : null;
+    const deletedHost = canViewDeleted ? document.getElementById("tab-deleted") : null;
+    setListTabHost((current) => (current === listHost ? current : listHost));
+    setDeletedTabHost((current) => (current === deletedHost ? current : deletedHost));
+  }, 300, { enabled: embedded });
 
   useEffect(() => {
     if (!embedded) return;

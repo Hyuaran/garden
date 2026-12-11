@@ -117,10 +117,13 @@ describe("実際のページ・API の読み取りと書き込みの分離", () 
 it("SQL の全 scope・既定役職が registry と一致し、全変更RPCが未知keyを先に拒否する", () => {
   // 後から足した画面の scope は、その画面の migration に入っている。
   const payrollSql = readFileSync("supabase/migrations/20261210000585_bud_payroll_estimate.sql", "utf8");
+  const shiftSql = readFileSync("supabase/migrations/20261211000591_shift_view_scopes.sql", "utf8");
   const sql = readFileSync("supabase/migrations/20261104000516_attendance_corrections_kot_send.sql", "utf8") + readFileSync("supabase/migrations/20261103000511_shift_submit_confirm.sql", "utf8") + readFileSync("supabase/migrations/20261102000510_line_broadcast_templates.sql", "utf8") + readFileSync("supabase/migrations/20261026000005_system_view_scopes.sql", "utf8") + readFileSync("supabase/migrations/20261029000466_system_expense_report.sql", "utf8") + readFileSync("supabase/migrations/20261031000501_manual_operation_help_scope.sql", "utf8");
   for (const scope of SYSTEM_VIEW_SCOPES) {
     const roles = scope.defaultRoles.map(role => `'${role}'`).join(",");
-    expect(scope.pageKey === "system-kanri" && !scope.tabKey ? payrollSql : sql).toContain(`('${scope.pageKey}','${scope.tabKey}','${permissionEntry(scope.pageKey, scope.tabKey)!.label}',array[${roles}]::text[])`);
+    const scopeSql = scope.pageKey === "system-kanri" && !scope.tabKey ? payrollSql : sql + shiftSql;
+    const expected = `('${scope.pageKey}','${scope.tabKey}','${permissionEntry(scope.pageKey, scope.tabKey)!.label}',array[${roles}]::text[])`;
+    expect(scopeSql.includes(expected), expected).toBe(true);
   }
   expect(sql).toContain("where page_key=p_page and tab_key=p_tab");
   expect(sql).toContain("if not found then raise exception 'unknown scope' using errcode='22023'");

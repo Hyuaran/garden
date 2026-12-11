@@ -18,7 +18,17 @@ vi.mock("@/app/_lib/supabase/server", () => ({ createServerClient: async () => (
 vi.mock("@/lib/supabase/admin", () => ({ getSupabaseAdmin: () => ({ from: (table: string) => {
   state.reads.push(table);
   const q = { select: (fields: string) => { state.selects.push(fields); return q; }, order: () => q, eq: () => q, is: () => q, limit: () => q, range: () => q, gte: () => q, lt: () => q,
-    then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data: [{ name: "許可後のデータ" }], error: null }).then(resolve) };
+    in: (field: string, ids: string[]) => {
+      expect(field).toBe("employee_id");
+      expect(ids).toEqual(["EMP-1"]);
+      return q;
+    },
+    then: (resolve: (value: unknown) => unknown) => Promise.resolve({
+      data: table === "root_employees"
+        ? [{ employee_id: "EMP-1", name: "許可後のデータ", haken_party_id: "PARTY-1" }]
+        : [{ employee_id: "EMP-1", name: "許可後のデータ" }],
+      error: null,
+    }).then(resolve) };
   return q;
 } }) }));
 vi.mock("next/navigation", () => ({ redirect: (path: string) => { throw new Error(path); } }));
@@ -82,8 +92,16 @@ describe("Root の13画面", () => {
       expect((await GET(request())).status).toBe(403);
       expect(state.reads).toEqual([]);
       state.rows = [setting(`root-${page}`, [], ["EMP-1"])];
-      expect((await GET(request())).status).toBe(200);
-      expect(state.reads).toHaveLength(1);
+      const response = await GET(request());
+      expect(response.status).toBe(200);
+      if (page === "employees") {
+        expect(state.reads).toEqual(["root_employees_with_team", "root_employees"]);
+        expect(await response.json()).toEqual({ data: [
+          { employee_id: "EMP-1", name: "許可後のデータ", haken_party_id: "PARTY-1" },
+        ] });
+      } else {
+        expect(state.reads).toHaveLength(1);
+      }
       state.reads = [];
       state.rows = [setting(`root-${page}`)]; state.role = "admin";
       expect((await GET(request())).status).toBe(403);

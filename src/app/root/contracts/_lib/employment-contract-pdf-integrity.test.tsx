@@ -1,3 +1,5 @@
+// PDF はサーバー（Node）で作るので、同じ環境で点検する。画面まね（jsdom）だと Buffer の扱いが違い、印鑑の画像が壊れて見える。
+// @vitest-environment node
 import { expect, it } from "vitest";
 import sharp from "sharp";
 import { inflateSync } from "node:zlib";
