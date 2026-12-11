@@ -62,17 +62,19 @@ export default function JishaCarrierTransactions({ revision, onLoaded }: {
     return () => controller.abort();
   }, [key, query, onLoaded]);
 
-  const current = result?.key === key ? result : undefined;
-  if (!current) return <p role="status" className={styles.jishaLoading}>読み込んでいます</p>;
-  if (!current.data) return <p role="alert" className={styles.error}>{current.error}</p>;
+  // 期間・銀行を変えたときは、前の表を出したまま中身だけ差し替える（表を消して描き直さない）。
+  const loading = result?.key !== key;
+  if (!result) return <p role="status" className={styles.jishaLoading}>読み込んでいます</p>;
+  if (!loading && !result.data) return <p role="alert" className={styles.error}>{result.error}</p>;
+  const data: JishaCarrierList = result.data ?? ({ rows: [], accounts: [] } as unknown as JishaCarrierList);
 
-  return <DataTable rows={current.data.rows} columns={columns} rowKey={row => row.id} searchable={false}
+  return <DataTable loading={loading} rows={data.rows} columns={columns} rowKey={row => row.id} searchable={false}
     defaultSort={{ id: "date", direction: "desc" }} emptyText={emptyText}
     onRowClick={row => router.push(detailHref(row))}
     toolbar={<div className={styles.jishaFilters}>
       <PeriodSelect variant="jisha" value={period} onChange={setPeriod} />
       <BoxSelect label="銀行" value={[account]} onChange={values => setAccount(values[0])} multiple={false}
-        options={[{ value: "", label: "すべて" }, ...current.data.accounts.map(a => ({ value: a.id, label: a.name }))]} />
-      <span>件数 {current.data.rows.length.toLocaleString("ja-JP")} 件</span>
+        options={[{ value: "", label: "すべて" }, ...data.accounts.map(a => ({ value: a.id, label: a.name }))]} />
+      <span>件数 {data.rows.length.toLocaleString("ja-JP")} 件</span>
     </div>} />;
 }
