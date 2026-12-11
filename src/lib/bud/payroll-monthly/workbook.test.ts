@@ -58,6 +58,10 @@ it("両側のアポラン、日別対象月、訪問販売、名簿と役職の�
   const duplicate = await parse([{ ...former, termination_date: "2026-12-02" }, activeEmployee]);
   expect(duplicate.people[0].employee_id).toBeNull();
   expect(duplicate.warnings).toContain("名簿に同姓同名があります：試験 花子");
+  // 前月末に辞めた人でも、名前が 1 人だけならその人に決める（名簿に無いとは出さない）。
+  const retired = await parse([{ ...former, termination_date: "2026-10-31" }]);
+  expect(retired.people[0].employee_id).toBe("EMP-2");
+  expect(retired.warnings.some(w => w.includes("試験"))).toBe(false);
 });
 
 it.skipIf(!existsSync(sample))("見本のアポランと付与ポイントを人ごとに照合する", async () => {

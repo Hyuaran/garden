@@ -115,11 +115,17 @@ export async function readClosingWorkbook(bytes: Buffer, month: string,
   const credit = sourceRows(required(creditSheet), "credit_card", start, through);
   const warnings = new Set<string>();
   const counts: Record<string, number> = { [customerSheet]: customer.length, [creditSheet]: credit.length, [rankingSheet]: 0, [fieldSheet]: 0, [roleSheet]: 0 };
-  const roster = new Map<string, string | null>();
+  // 名前が 1 人だけならその人（前月末に辞めた人も管理表に載るため）。
+  // 同じ名前が複数いるときだけ、その月に在籍している人に絞る（例：辞めて入り直した人）。
+  const candidates = new Map<string, typeof employees>();
   for (const employee of employees) {
-    if (!onPayrollRoster(employee, start)) continue;
     const key = normalizeName(employee.name);
-    roster.set(key, roster.has(key) ? null : employee.employee_id);
+    candidates.set(key, [...(candidates.get(key) ?? []), employee]);
+  }
+  const roster = new Map<string, string | null>();
+  for (const [key, list] of candidates) {
+    const active = list.length === 1 ? list : list.filter(employee => onPayrollRoster(employee, start));
+    roster.set(key, active.length === 1 ? active[0].employee_id : null);
   }
   const people = new Map<string, ImportedPerson>();
   function person(name: string) {
