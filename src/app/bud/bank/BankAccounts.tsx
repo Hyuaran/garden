@@ -22,6 +22,8 @@ import type { MonthlyBalances } from "@/lib/bud/mf/monthly";
 import LinkAlerts from "./LinkAlerts";
 import type { LinkAlert } from "@/lib/bud/mf/link-alerts";
 import PeriodSelect from "./PeriodSelect";
+import JishaCarrierTransactions from "./JishaCarrierTransactions";
+import { jishaCarrierAccounts } from "@/lib/bud/mf/jisha-carrier-accounts";
 import styles from "./bank.module.css";
 
 type Snapshot = { employeeId?: string; groupViewers?: GroupViewers[]; yearsByAccount?: Record<string, number[]>; arrivalTotal?: ArrivalTotals; axes?: AxisOrder[]; snapshots?: BalanceSnapshot[]; accounts: MfAccount[]; transactions: CardTransaction[]; employees: Employee[]; admin: boolean };
@@ -86,10 +88,16 @@ function Settings({ account, employees, inherited, onSave, onClose }: { account:
     <div className={styles.toolbar}><button disabled={saving} type="submit">{saving ? "保存中…" : "保存"}</button><button type="button" disabled={saving} onClick={onClose}>閉じる</button></div>
   </form>;
 }
-export default function BankAccounts() {
+export default function BankAccounts({ initialJishaVisible = false, initialAdmin = false }: { initialJishaVisible?: boolean; initialAdmin?: boolean }) {
   const [linkAlerts, setLinkAlerts] = useState<LinkAlert[]>([]);
   const [snapshot, setSnapshot] = useState<Snapshot>({ accounts: [], transactions: [], employees: [], admin: false });
-  const [tab, setTab] = useUrlTab<"bank" | "card" | "trend">("bank", key => key === "bank" || key === "card" || key === "trend");
+  const permitted = snapshot.employeeId ? visibleAccounts(snapshot.accounts, snapshot.employeeId, snapshot.admin, snapshot.groupViewers) : snapshot.accounts;
+  const jishaVisible = snapshot.employeeId ? jishaCarrierAccounts(permitted).length > 0 : initialJishaVisible;
+  const [requestedTab, setTab] = useUrlTab<"bank" | "card" | "trend" | "jisha">("bank", key => key === "bank" || key === "card" || key === "trend" || key === "jisha");
+  const tab = requestedTab === "jisha" && !jishaVisible ? "bank" : requestedTab;
+  const jisha = tab === "jisha";
+  const [jishaRevision, setJishaRevision] = useState(0);
+  const [jishaFetchedAt, setJishaFetchedAt] = useState<string>();
   const trend = tab === "trend";
   const [monthly, setMonthly] = useState<MonthlyBalances | null>(null);
   const [monthlyError, setMonthlyError] = useState("");
@@ -127,11 +135,11 @@ export default function BankAccounts() {
   }, [period, card]);
   const loadedView = useRef<typeof load | null>(null);
   useEffect(() => {
-    if (trend || loadedView.current === load) return;
+    if (trend || jisha || loadedView.current === load) return;
     loadedView.current = load;
     setLoading(true);
     load().catch(e => setError(e.message)).finally(() => setLoading(false));
-  }, [trend, load]);
+  }, [trend, jisha, load]);
   const move = (id: string, target: string) => {
     if (id === target) return;
     const accounts = [...current.current];
@@ -153,27 +161,46 @@ export default function BankAccounts() {
       finally { setSaveCount(n => n-1); }
     });
   };
-  const permitted = snapshot.employeeId ? visibleAccounts(snapshot.accounts, snapshot.employeeId, snapshot.admin, snapshot.groupViewers) : snapshot.accounts;
   const shown = permitted.filter(a => a.kind === tab && (!a.hidden || settings || reordering));
+  const tabs = [["trend","残高の推移"],["bank","口座残高"],["card","カード利用"],["jisha","自社キャリアの入出金"]] as const;
 
   const times = snapshot.accounts.filter(a => !a.hidden).map(a => a.fetched_at).sort();
   const selectedAccount = snapshot.accounts.find(a => a.mf_account_id === selected);
   const cards = permitted.filter(a => a.kind === "card" && !a.hidden);
 
   return <div className={styles.pageShell}>
-    <header className={styles.header}><SystemBreadcrumb root={{ label: "Bud", href: "/bud/dashboard" }} items={[{ label: "口座残高・カード利用" }]} /><div className="garden-help-heading"><h1>口座残高・カード利用</h1><HelpButton /></div><UpdatedStampRow>{trend ? <UpdatedStamp label="残高の推移" date={monthly?.recordedAt} emptyText="未記録" refreshLabel="読み直す" busy={monthlyLoading} onRefresh={() => loadMonthly(true)} /> : <UpdatedStamp label="マネーフォワード" date={times[0]} emptyText="未読み込み" busy={refreshing || loading} disabled={saveCount > 0} refreshLabel="読み直す" title="マネーフォワードに届いている分を読み直す（銀行からの取り直しは マネーフォワードの［一括更新］）" onRefresh={async () => {
+    <header className={styles.header}><SystemBreadcrumb root={{ label: "Bud", href: "/bud/dashboard" }} items={[{ label: "口座残高・カード利用" }]} /><div className="garden-help-heading"><h1>口座残高・カード利用</h1><HelpButton /></div><UpdatedStampRow>{trend ? <UpdatedStamp label="残高の推移" date={monthly?.recordedAt} emptyText="未記録" refreshLabel="読み直す" busy={monthlyLoading} onRefresh={() => loadMonthly(true)} /> : <UpdatedStamp label="マネーフォワード" date={jisha ? jishaFetchedAt : times[0]} emptyText="未読み込み" busy={refreshing || (!jisha && loading)} disabled={saveCount > 0} refreshLabel="読み直す" title="マネーフォワードに届いている分を読み直す（銀行からの取り直しは マネーフォワードの［一括更新］）" onRefresh={async () => {
       setRefreshing(true); setError("");
-      try { await api("/api/bud/mf-accounts/refresh", { method: "POST" }); await load(); }
+      try {
+        await api("/api/bud/mf-accounts/refresh", { method: "POST" });
+        if (jisha) setJishaRevision(value => value + 1);
+        else await load();
+      }
       catch(e) { setError(e instanceof Error ? e.message : "読み込めませんでした"); }
       finally { setRefreshing(false); }
     }} ><span className={styles.mfRetrieve}><a href="https://accounting.moneyforward.com/accounts" target="_blank" rel="noopener noreferrer">マネーフォワードで再取得<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M14 3h7v7M21 3 10 14M10 3H3v18h18v-7" /></svg></a><span role="tooltip">マネーフォワードの画面を開きます。［一括更新］で銀行から取り直したあと、↻ で Garden に読み込みます</span></span></UpdatedStamp>}</UpdatedStampRow></header>
-    <div className={styles.tabToolbar}><SystemTabs pageActions={!trend} sortUnavailableReason="並べ替えは管理者だけが使えます" aria-label="表示内容" actions={!trend && snapshot.admin ? <><TabActionButton icon="sort" label={reordering ? "並び替えを終える" : "並び替え"} pressed={reordering} disabled={refreshing} onClick={() => setReordering(!reordering)} /><TabActionButton icon="settings" label={settings ? "設定を終える" : "設定"} pressed={settings} disabled={refreshing} onClick={() => { setSettings(!settings); setSelected(null); }} /></> : undefined}>{([["trend","残高の推移"],["bank","口座残高"],["card","カード利用"]] as const).map(([value,label]) => <button role="tab" id={`tab-${value}`} aria-controls={`panel-${value}`} key={value} aria-selected={tab === value} onClick={() => { setTab(value); setSelected(null); }}>{label}</button>)}</SystemTabs>
-      <small role="status">{saveCount > 0 ? "並び順を保存中…" : (trend ? monthlyLoading : loading) ? "読み込み中…" : ""}</small>
+    <div className={styles.tabToolbar}>
+      <SystemTabs pageActions={!trend} sortUnavailableReason={jisha ? "一覧は列見出しで並べ替えられます" : "並べ替えは管理者だけが使えます"} aria-label="表示内容"
+        actions={jisha ? (snapshot.employeeId ? snapshot.admin : initialAdmin) && (
+          <TabActionButton icon="settings" label="口座の閲覧権限を設定" disabled={refreshing}
+            onClick={() => { setTab("bank"); setSettings(true); setSelected(null); }} />
+        ) : !trend && snapshot.admin && <>
+          <TabActionButton icon="sort" label={reordering ? "並び替えを終える" : "並び替え"} pressed={reordering} disabled={refreshing} onClick={() => setReordering(!reordering)} />
+          <TabActionButton icon="settings" label={settings ? "設定を終える" : "設定"} pressed={settings} disabled={refreshing} onClick={() => { setSettings(!settings); setSelected(null); }} />
+        </>}>
+        {tabs.filter(([value]) => value !== "jisha" || jishaVisible).map(([value, label]) => (
+          <button role="tab" id={`tab-${value}`} aria-controls={`panel-${value}`} key={value} aria-selected={tab === value}
+            onClick={() => { setTab(value); setSelected(null); }}>{label}</button>
+        ))}
+      </SystemTabs>
+      <small role="status">{saveCount > 0 ? "並び順を保存中…" : (trend ? monthlyLoading : !jisha && loading) ? "読み込み中…" : ""}</small>
     </div>
     {(trend ? monthlyError : error) && <p role="alert" className={styles.error}>{trend ? monthlyError : error}</p>}
-    {!trend && selectedAccount && settings && snapshot.admin && <Settings key={selectedAccount.mf_account_id} account={selectedAccount} inherited={snapshot.groupViewers?.find(g => g.kind === selectedAccount.kind)?.employee_ids ?? []} employees={snapshot.employees} onSave={load} onClose={() => setSelected(null)} />}
+    {!trend && !jisha && selectedAccount && settings && snapshot.admin && <Settings key={selectedAccount.mf_account_id} account={selectedAccount} inherited={snapshot.groupViewers?.find(g => g.kind === selectedAccount.kind)?.employee_ids ?? []} employees={snapshot.employees} onSave={load} onClose={() => setSelected(null)} />}
     <section role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
-      {trend ? ((!monthlyError || monthly) && <BalanceTrend data={monthly} />) : <>
+      {trend ? ((!monthlyError || monthly) && <BalanceTrend data={monthly} />) : jisha ? (
+        <JishaCarrierTransactions revision={jishaRevision} onLoaded={setJishaFetchedAt} />
+      ) : <>
       {settings && snapshot.admin && <article className={styles.account}><h2>{tab === "bank" ? "銀行すべての閲覧権限" : "カードすべての閲覧権限"}<TabActionButton icon="settings" label={tab === "bank" ? "銀行すべての閲覧権限の設定" : "カードすべての閲覧権限の設定"} onClick={() => setSelected("group")} /></h2>{selected === "group" && <GroupSettings key={tab} kind={tab as "bank" | "card"} viewers={snapshot.groupViewers?.find(g => g.kind === tab)?.employee_ids ?? []} employees={snapshot.employees} onSave={load} onClose={() => setSelected(null)} />}</article>}
       {!settings && tab === "bank" && <LinkAlerts accounts={permitted} onChange={setLinkAlerts} />}
       {loading && snapshot.accounts.length === 0 && tab === "bank" ? <><div className={styles.total}><span>グループ合計</span><strong>—</strong></div><BudTableLoading headers={tab === "bank" ? ["法人", "銀行", "合計"] : ["カード", "利用金額", "件数"]} rows={Object.keys(corporations).length + (tab === "bank" ? 1 : 0)} rowHeight={64} tableClassName={styles.matrix} /></> : null}

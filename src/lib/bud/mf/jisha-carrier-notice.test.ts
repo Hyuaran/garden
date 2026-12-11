@@ -122,7 +122,7 @@ describe("自社キャリア事業の送信", () => {
       "【支払】2026/12/10　ペイジェント　売上（クレカ・コンビニ）　1,000円",
       "【入金】2026/12/11　ペイジェント　売上（クレカ・コンビニ）　342,784円",
       "【支払】2026/12/11　税金等　原価（NTT）　375,402円",
-      "口座残高：https://garden-os.net/bud/bank",
+      "一覧：https://garden-os.net/bud/bank?tab=jisha",
     ].join("\n") + "[/info]" }]);
     expect([...store.sent.keys()]).toEqual(["earlier", "income", "tax"]);
     store.rows.push(transaction("later", { first_seen_at: "2026-12-11T01:15:00.000Z" }));

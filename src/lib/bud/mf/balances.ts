@@ -50,7 +50,7 @@ export function mergeAccounts(incoming: ConnectedAccount[], existing: MfAccount[
       balance: null, unjournalized_count: 0, fetched_at: fetchedAt };
   });
 }
-export const visibleAccounts = (accounts: MfAccount[], employeeId: string, admin: boolean, groups: GroupViewers[] = []) => accounts.filter(a => admin || (!a.hidden && (a.visible_employee_ids.includes(employeeId) || groups.some(g => g.kind === a.kind && g.employee_ids.includes(employeeId))))).sort((a,b) => a.sort_order - b.sort_order || a.mf_account_id.localeCompare(b.mf_account_id));
+export const visibleAccounts = <T extends Pick<MfAccount, "hidden" | "kind" | "visible_employee_ids" | "sort_order" | "mf_account_id">>(accounts: T[], employeeId: string, admin: boolean, groups: GroupViewers[] = []) => accounts.filter(a => admin || (!a.hidden && (a.visible_employee_ids.includes(employeeId) || groups.some(g => g.kind === a.kind && g.employee_ids.includes(employeeId))))).sort((a,b) => a.sort_order - b.sort_order || a.mf_account_id.localeCompare(b.mf_account_id));
 export function monthRange(period: string, now = new Date()) {
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(now);
   const [y,m] = today.split("-").map(Number);
