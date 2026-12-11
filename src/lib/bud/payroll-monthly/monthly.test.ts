@@ -89,23 +89,26 @@ describe("月ごとの状態", () => {
   });
 });
 
-it("日別に労働分を30分で切り捨てる", async () => {
-  const relay = vi.fn(async (path: string) => path.startsWith("/employees") ? [{ key: "key", code: "code" }] :
-    { date: path.slice(-10), dailyWorkings: path.endsWith("-01") ? [{ employeeKey: "key", workMinutes: 479 }] : [] });
+it("スケジュールの勤務時間（出勤予定〜退勤予定−休憩予定）を1回の問い合わせで読み、日別に30分で切り捨てる", async () => {
+  const relay = vi.fn(async (path: string) => path.startsWith("/employees") ? [{ key: "key", code: "code" }] : [
+    { date: "2027-02-01", dailySchedules: [{ employeeKey: "key", clockInSchedule: "2027-02-01T10:00+09:00",
+      clockOutSchedule: "2027-02-01T21:00+09:00", startEndBreakSchedule: [{ start: "2027-02-01T13:00+09:00", end: "2027-02-01T14:00+09:00" }] }] },
+    { date: "2027-02-02", dailySchedules: [{ employeeKey: "key", clockInSchedule: "2027-02-02T18:00+09:00", clockOutSchedule: "2027-02-02T21:20+09:00" }] },
+    { date: "2027-02-03", dailySchedules: [{ employeeKey: "key" }] },
+  ]);
   const result = await readMonthlyAttendance("2027-02-01", [{ name: "試験", employee_id: "1", kot_employee_id: "code" }], 30, relay);
-  expect(relay).toHaveBeenCalledTimes(29);
-  expect(result.days).toEqual([{ employee_id: "1", work_date: "2027-02-01", work_minutes: 479, rounded_minutes: 450 }]);
+  expect(relay).toHaveBeenCalledTimes(2);
+  expect(relay).toHaveBeenLastCalledWith("/daily-schedules?start=2027-02-01&end=2027-02-28", expect.any(Number));
+  expect(result.days).toEqual([
+    { employee_id: "1", work_date: "2027-02-01", work_minutes: 600, rounded_minutes: 600 },
+    { employee_id: "1", work_date: "2027-02-02", work_minutes: 200, rounded_minutes: 180 },
+    { employee_id: "1", work_date: "2027-02-03", work_minutes: 0, rounded_minutes: 0 },
+  ]);
 });
 
-it("KING OF TIME の実際の項目（所定＋所定外。残業は重なるので足さない）から労働分を出し、項目の無い日は 0 分", async () => {
-  const relay = vi.fn(async (path: string) => path.startsWith("/employees") ? [{ key: "key", code: "code" }] :
-    { date: path.slice(-10), dailyWorkings: path.endsWith("-01") ? [{ employeeKey: "key", assigned: 420, unassigned: 59, overtime: 59 }]
-      : path.endsWith("-02") ? [{ employeeKey: "key" }] : [] });
-  const result = await readMonthlyAttendance("2027-02-01", [{ name: "試験", employee_id: "1", kot_employee_id: "code" }], 30, relay);
-  expect(result.days).toEqual([
-    { employee_id: "1", work_date: "2027-02-01", work_minutes: 479, rounded_minutes: 450 },
-    { employee_id: "1", work_date: "2027-02-02", work_minutes: 0, rounded_minutes: 0 },
-  ]);
+it("スケジュールの形が違う月は取り込まない", async () => {
+  const relay = vi.fn(async (path: string) => path.startsWith("/employees") ? [] : [{ date: "2027-03-01", dailySchedules: [] }]);
+  await expect(readMonthlyAttendance("2027-02-01", [], 30, relay)).rejects.toThrow("スケジュールを確認できませんでした");
 });
 
 it("中継の最初の失敗で残りの日を読まない", async () => {
