@@ -54,7 +54,7 @@ it("shows all 27 stored values in the original order and sends only the edited p
   const dialog = screen.getByRole("dialog");
   expect(within(dialog).getAllByRole("spinbutton")).toHaveLength(6);
   fireEvent.change(within(dialog).getByLabelText("入社祝い金"), { target: { value: "4500" } });
-  fireEvent.click(within(dialog).getByRole("button", { name: "保存する" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
   await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(3));
   expect(JSON.parse(fetcher.mock.calls[1][1]?.body as string)).toEqual({
     month: input.yearMonth, runId: "run-1", person, values: { hiringBonus: 4500 },

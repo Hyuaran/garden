@@ -163,7 +163,7 @@ function EstimatePanel({ select }: TabProps) {
       onClose={() => setEditor(null)} dismissible={!pending} actions={<>
         <button type="button" disabled={Boolean(pending)} onClick={() => setEditor(null)}>キャンセル</button>
         <button form="payroll-estimate-inputs" className={styles.primary} disabled={Boolean(pending)} type="submit">
-          {pending === "save" ? "保存しています" : "保存する"}
+          {pending === "save" ? "保存しています" : "保存"}
         </button>
       </>}>
       {error && <p className={styles.error} role="alert">{error}</p>}

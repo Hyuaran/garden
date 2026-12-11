@@ -201,7 +201,7 @@ export default function MonthlyPayroll({ select }: TabProps) {
     </>}
     {editor && "baseline" in editor && <Modal title={editor.baseline.name + "の出発点"} className={styles.modal}
       onClose={() => setEditor(null)} dismissible={!busy}
-      actions={<button className={styles.primary} form="monthly-baseline" type="submit" disabled={Boolean(busy)}>保存する</button>}>
+      actions={<button className={styles.primary} form="monthly-baseline" type="submit" disabled={Boolean(busy)}>保存</button>}>
       {error && <p role="alert" className={styles.error}>{error}</p>}
       <form id="monthly-baseline" className={styles.fields} onSubmit={event => saveBaseline(event, editor.baseline)}>
         <label>ランク<select name="rank" defaultValue={editor.baseline.state.rank}>

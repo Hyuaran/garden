@@ -116,7 +116,7 @@ export default function CrewPolicy({ select }: TabProps) {
       onClose={() => setEditor(false)} dismissible={!pending} actions={<>
         <button type="button" onClick={() => setEditor(false)} disabled={Boolean(pending)}>キャンセル</button>
         <button type="submit" form="crew-base-wage" className={styles.primary} disabled={Boolean(pending)}>
-          {pending === "save" ? "保存しています" : "保存する"}
+          {pending === "save" ? "保存しています" : "保存"}
         </button>
       </>}>
       <form id="crew-base-wage" className={`${styles.fields} ${policyStyles.wageForm}`} onSubmit={save}>

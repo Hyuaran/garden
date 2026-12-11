@@ -63,7 +63,7 @@ async function enterWage(date: string) {
   fireEvent.change(within(dialog).getByLabelText("いつから"), { target: { value: date } });
   fireEvent.change(within(dialog).getByLabelText("基本時給"), { target: { value: "1250" } });
   fireEvent.change(within(dialog).getByLabelText("メモ"), { target: { value: "最低賃金改定" } });
-  fireEvent.click(within(dialog).getByRole("button", { name: "保存する" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
 }
 
 it("allows a manager to add a wage and updates the startup difference", async () => {
