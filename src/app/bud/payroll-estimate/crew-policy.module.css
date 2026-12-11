@@ -68,3 +68,5 @@
 .gradeTable td:first-child, .gradeTable th:first-child { position: sticky; left: 0; z-index: 1; }
 .gradeTable td:first-child { background: var(--card, #fff); }
 .gradeTable .num { text-align: right; font-variant-numeric: tabular-nums; }
+/* 1 段目の「トス/クローザー」が 1 列の幅に収まるよう、区分の見出しだけ少し詰める */
+.matrix thead tr:first-child th:not(.matrixTitle) { font-size: .58rem; padding-inline: .1rem; }
