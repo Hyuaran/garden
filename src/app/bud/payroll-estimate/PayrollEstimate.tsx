@@ -9,6 +9,7 @@ import { DEFAULT_PAYROLL_BASE_WAGE, DEFAULT_PAYROLL_TRAINING_WAGE } from "@/app/
 import { payrollColumns } from "./payroll-columns";
 import { personFields, wageFields, type PayrollEstimateData } from "./payroll-fields";
 import CrewPolicy from "./CrewPolicy";
+import MonthlyPayroll from "./MonthlyPayroll";
 import PayrollChrome, { type PayrollTab, type TabProps } from "./PayrollChrome";
 import styles from "./payroll-estimate.module.css";
 
@@ -33,8 +34,10 @@ function readEstimate(month?: string, signal?: AbortSignal) {
 type Editor = { person?: string; original: Record<string, string> };
 
 export default function PayrollEstimate() {
-  const [tab, select] = useUrlTab<PayrollTab>("estimate", key => key === "estimate" || key === "policy");
-  return tab === "policy" ? <CrewPolicy select={select} /> : <EstimatePanel select={select} />;
+  const [tab, select] = useUrlTab<PayrollTab>("monthly", key => key === "monthly" || key === "estimate" || key === "policy");
+  if (tab === "policy") return <CrewPolicy select={select} />;
+  if (tab === "estimate") return <EstimatePanel select={select} />;
+  return <MonthlyPayroll select={select} />;
 }
 
 function EstimatePanel({ select }: TabProps) {

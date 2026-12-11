@@ -13,6 +13,7 @@ const existing = { id: "initial-wage", amount: 1231, note: "初版", effective_f
 function setup(canAdd: boolean, duplicate = false, startOnPolicy = true) {
   window.history.replaceState(null, "", "/bud/payroll-estimate" + (startOnPolicy ? "?tab=policy" : ""));
   const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
+    if (url === "/api/bud/payroll-monthly") return Response.json({ month: "2026-12-01", months: [], results: [] });
     if (url !== "/api/bud/crew-policy") return Response.json({ month: "2026-12", months: [], wages: {}, grid: null });
     if (options?.method === "POST") {
       if (duplicate) return Response.json({ error: "同じ適用日の基本時給が既に登録されています。" }, { status: 409 });
@@ -32,7 +33,8 @@ afterEach(() => {
 
 it("switches tabs, defaults to the effective edition, and renders all nine grades and six ranks", async () => {
   const fetcher = setup(false, false, false);
-  await screen.findByText("まだ計算結果がありません。");
+  await screen.findByText("給与計算の結果がありません。");
+  expect(screen.getByRole("tab", { name: "給与計算" })).toHaveAttribute("aria-selected", "true");
   fireEvent.click(screen.getByRole("tab", { name: "人事制度" }));
   expect(window.location.search).toBe("?tab=policy");
   expect(screen.getByRole("tab", { name: "人事制度" })).toHaveAttribute("aria-selected", "true");
@@ -51,7 +53,7 @@ it("switches tabs, defaults to the effective edition, and renders all nine grade
   await waitFor(() => expect(refresh).toBeEnabled());
   expect(fetcher.mock.calls.filter(([url]) => url === "/api/bud/crew-policy")).toHaveLength(2);
   expect(select).toHaveValue("future");
-  fireEvent.click(screen.getByRole("tab", { name: "給与試算" }));
+  fireEvent.click(screen.getByRole("tab", { name: "管理表の試算" }));
   expect(await screen.findByText("まだ計算結果がありません。")).toBeInTheDocument();
 });
 

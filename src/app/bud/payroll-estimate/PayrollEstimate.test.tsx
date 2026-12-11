@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { renderWithInitialUrl } from "@/lib/ui/initial-url.test-helper";
 import { afterEach, expect, it, vi } from "vitest";
 import { calculatePayrollSheet } from "@/app/system/kanri/_lib/calc/payroll-sheet";
 import type { PayrollSheetInput } from "@/app/system/kanri/_lib/calc/payroll-sheet";
@@ -31,11 +32,15 @@ function setup(canEdit: boolean) {
     },
   ));
   vi.stubGlobal("fetch", fetcher);
-  render(<PayrollEstimate />);
+  window.history.replaceState(null, "", "/bud/payroll-estimate?tab=estimate");
+  renderWithInitialUrl(<PayrollEstimate />);
   return fetcher;
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  window.history.replaceState(null, "", "/");
+  vi.unstubAllGlobals();
+});
 
 it("shows all 27 stored values in the original order and sends only the edited person's changed field", async () => {
   const fetcher = setup(true);
