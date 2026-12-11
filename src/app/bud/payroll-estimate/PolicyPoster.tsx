@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import type { PolicyVersion } from "@/lib/bud/crew-policy";
 import styles from "./crew-policy.module.css";
 
@@ -22,20 +23,48 @@ function Awards({ title, headers, rows, referral }: {
   </table>;
 }
 
+// 紙の見た目は横幅 75rem で組み、画面が狭いときは全体を縮めて収める（文字が読めなくなる幅では縮めずに横へ流す）。
+const MIN_SCALE = 0.6;
+const PAPER_REM = 75;
+
+function usePaperScale() {
+  const frameRef = useRef<HTMLDivElement>(null);
+  const paperRef = useRef<HTMLElement>(null);
+  const [scale, setScale] = useState(1);
+  useLayoutEffect(() => {
+    const frame = frameRef.current, paper = paperRef.current;
+    if (!frame || !paper || typeof ResizeObserver === "undefined") return;
+    const fit = () => {
+      // 縮めたあとの幅で測ると縮め方が揺れるので、紙の元の幅（CSS の 75rem）で決める。
+      const natural = PAPER_REM * parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const next = natural > 0 ? Math.min(1, frame.clientWidth / natural) : 1;
+      setScale(next >= MIN_SCALE ? next : 1);
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, []);
+  return { frameRef, paperRef, scale };
+}
+
 export default function PolicyPoster({ version }: { version: PolicyVersion }) {
   const { poster, calc } = version;
+  const { frameRef, paperRef, scale } = usePaperScale();
   const { tossPerSale, closerPoints, presidentAwards, referral } = calc.incentives;
   const [tossTitle, tossAward, tossUnit, tossMoney, tossCount] = poster.toss;
   const [closerTitle, closerAward, presidentAward, points, placement, closerMoney] = poster.closer;
   const [referralTitle, referralAward, referralUnit, referralMoney, referralCount] = poster.referral;
-  return <div className={styles.posterScroll} tabIndex={0} aria-label="掲示用の制度表">
-    <article className={styles.paper}>
+  return <div ref={frameRef} className={styles.posterScroll} tabIndex={0} aria-label="掲示用の制度表">
+    <article ref={paperRef} className={styles.paper} style={scale < 1 ? { zoom: scale } : undefined}>
       <div>
         <header className={styles.paperHeader}>
           <h2>{poster.title} <strong>{poster.edition}</strong> {poster.monthLabel}</h2>
           <div><div>{poster.revisedLabel}</div>{poster.revisedDate}　　{poster.reviser}</div>
         </header>
         <table className={styles.matrix} aria-label={poster.reviewTitle}>
+          <colgroup><col className={styles.gradeCol} /><col className={styles.efficiencyCol} />
+            {calc.ranks.map(rank => <col key={rank.id} />)}</colgroup>
           <thead>
             <tr><th colSpan={2} rowSpan={2} className={styles.matrixTitle}>{poster.reviewTitle}</th>
               {poster.groups.map(group => <th scope="colgroup" key={group.label} colSpan={group.span}>{group.label}</th>)}
