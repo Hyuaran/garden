@@ -57,3 +57,14 @@
 .gradeCol { width: 3.2rem; }
 .efficiencyCol { width: 4.2rem; }
 .wageBand th { font-size: .56rem; padding-inline: .1rem; }
+/* クローザー用の査定幅（DataTable と同じ見た目：見出しは紺・縦線あり・行ごとに白/グレー） */
+.gradeWrap { width: 100%; overflow-x: auto; border: 1px solid var(--line, #e3eaf3); border-radius: 22px; background: var(--card, #fff); }
+.gradeTable { width: 100%; min-width: 40rem; table-layout: fixed; border-collapse: separate; border-spacing: 0; color: var(--ink, #17212e); }
+.gradeTable :is(th, td) { padding: 12px 10px; border-bottom: 1px solid var(--line, #e3eaf3); border-right: 1px solid var(--line, #e3eaf3); white-space: nowrap; }
+.gradeTable :is(th, td):last-child { border-right: 0; }
+.gradeTable tbody tr:last-child td { border-bottom: 0; }
+.gradeTable th { text-align: center; background: var(--navy, #10233f); color: #fff; font-weight: 700; }
+.gradeTable tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--ink, #17212e) 6%, var(--card, #fff)); }
+.gradeTable td:first-child, .gradeTable th:first-child { position: sticky; left: 0; z-index: 1; }
+.gradeTable td:first-child { background: var(--card, #fff); }
+.gradeTable .num { text-align: right; font-variant-numeric: tabular-nums; }

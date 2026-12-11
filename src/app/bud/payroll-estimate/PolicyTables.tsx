@@ -59,8 +59,16 @@ export default function PolicyTables({ calc, baseWage }: { calc: PolicyCalc; bas
     <h2>計算に使う表</h2>
     <h3>クローザー用</h3>
     <p>査定幅（円）　＋は昇給、−は降給、0 は現状維持、— は該当なし。</p>
-    <DataTable rows={closer.grades} columns={columns} rowKey={row => row.id}
-      defaultSort={{ id: "", direction: "asc" }} searchable={false} />
+    {/* 段階×ランクの決まった表なので、並べ替え・絞り込みは付けず、画面の幅に 8 列が収まる表にする */}
+    <div className={policyStyles.gradeWrap} tabIndex={0} aria-label="クローザー用の査定幅">
+      <table className={policyStyles.gradeTable}>
+        <thead><tr>{columns.map(column => <th key={column.id} scope="col">{column.label}</th>)}</tr></thead>
+        <tbody>{closer.grades.map(row => <tr key={row.id}>
+          {columns.map((column, index) => <td key={column.id} className={index === 0 ? undefined : policyStyles.num}>
+            {column.render ? column.render(row) : String(column.value(row))}</td>)}
+        </tr>)}</tbody>
+      </table>
+    </div>
     <Rules rows={closerRules} />
     <h3>トス用</h3>
     <p>トス効率 ＝（付与ポイント ÷ {toss.pointsPerSale}）÷ 稼働時間。</p>
