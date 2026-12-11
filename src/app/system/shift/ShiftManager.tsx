@@ -26,6 +26,7 @@ import ShiftDays, { shiftDate } from "./ShiftDays";
 import DefaultShiftDays from "./DefaultShiftDays";
 import "./shift.css";
 import ShiftChangeHistory from "./ShiftChangeHistory";
+import ShiftChangeReport from "./ShiftChangeReport";
 import { shiftChangeDate, type NamedShiftChange } from "@/lib/shift/change";
 import KotSendPanel, { type KotDisplayRow } from "./KotSendPanel";
 type TeamData = {
@@ -44,10 +45,12 @@ export default function ShiftManager() {
   const { allowedTab } = useSystemView(),
     mine = allowedTab("mine"),
     confirmed = allowedTab("confirmed"),
-    team = allowedTab("team", false);
-  const [tab, setTab] = useUrlTab<"mine" | "confirmed" | "team">(
-    mine ? "mine" : confirmed ? "confirmed" : "team",
-    (key) => (key === "mine" && mine) || (key === "confirmed" && confirmed) || (key === "team" && team),
+    team = allowedTab("team", false),
+    report = allowedTab("change-report", false);
+  const [tab, setTab] = useUrlTab<"mine" | "confirmed" | "team" | "change-report">(
+    mine ? "mine" : confirmed ? "confirmed" : team ? "team" : "change-report",
+    (key) => (key === "mine" && mine) || (key === "confirmed" && confirmed) ||
+      (key === "team" && team) || (key === "change-report" && report),
   );
   const [submittersRevision, setSubmittersRevision] = useState(0);
   return (
@@ -97,12 +100,19 @@ export default function ShiftManager() {
             みんなのシフト
           </button>
         )}
+        {report && (
+          <button role="tab" aria-selected={tab === "change-report"} onClick={() => setTab("change-report")}>
+            変更の集計
+          </button>
+        )}
       </SystemTabs>
       {tab === "mine" && mine ? (
         <MyShift view="mine" />
       ) : tab === "confirmed" && confirmed ? (
         <MyShift view="confirmed" />
-      ) : team ? (
+      ) : tab === "change-report" && report ? (
+        <ShiftChangeReport />
+      ) : tab === "team" && team ? (
         <TeamShift submittersRevision={submittersRevision} />
       ) : null}
     </main>

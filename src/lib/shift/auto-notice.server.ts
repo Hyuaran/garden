@@ -13,7 +13,9 @@ export function autoNoticeTarget(p: { employment_type?: string; current_team?: s
 }
 const tokyo = { timeZone: "Asia/Tokyo" };
 
-async function claimNotice(date: string, month: string, shift: "shift_open" | "shift_auto_remind" | "shift_unsubmitted_chatwork") {
+export async function claimNotice(date: string, month: string, shift:
+  "shift_open" | "shift_auto_remind" | "shift_unsubmitted_chatwork" |
+  "shift_change_report_weekly" | "shift_change_report_monthly") {
   // 全インスタンスで同じ主キーを使い、送信前にその日の実行枠を確保する。
   const hash = createHash("sha256").update(`shift-auto-notice/${date}/${shift}`).digest("hex");
   const id = `${hash.slice(0, 8)}-${hash.slice(8, 12)}-${hash.slice(12, 16)}-${hash.slice(16, 20)}-${hash.slice(20, 32)}`;
@@ -47,8 +49,7 @@ export function unsubmittedChatworkText(month: string, people: ShiftEmployee[], 
   return `[info][title]${title}[/title]締切：${deadlineText(month)}\n${lines.join("\n")}${tail}[/info]`;
 }
 
-async function sendUnsubmittedChatwork(text: string) {
-  const room = process.env.SHIFT_CHANGE_CHATWORK_ROOM_ID || process.env.CHATWORK_DEV_ROOM_ID || "433894375";
+export async function sendShiftChatwork(text: string, room = process.env.SHIFT_CHANGE_CHATWORK_ROOM_ID || process.env.CHATWORK_DEV_ROOM_ID || "433894375") {
   await new ChatworkClient(process.env.CHATWORK_API_TOKEN ?? "", {
     fetchImpl: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(15_000) }),
   }).sendMessage(room, text);
@@ -91,7 +92,7 @@ export async function runShiftAutoNotice({ now, dryRun }: { now: Date; dryRun: b
   const chatworkKey = unsubmitted.length ? (evening ? `${date}/21:00` : date) : `${month}/全員提出済み`;
   if (chatworkText && await claimNotice(chatworkKey, month, "shift_unsubmitted_chatwork")) {
     try {
-      await sendUnsubmittedChatwork(chatworkText);
+      await sendShiftChatwork(chatworkText);
       out.chatwork = "sent";
     } catch {
       out.chatwork = "failed";

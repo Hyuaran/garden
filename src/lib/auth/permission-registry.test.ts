@@ -8,15 +8,17 @@ import { SYSTEM_MENU_ITEMS } from "@/app/system/_components/ShachoShell/shacho-s
 import { PERMISSION_ENTRIES, buildRoleSummary } from "./permission-registry";
 import { SYSTEM_VIEW_SCOPES } from "./system-view-scopes";
 
-it("シフトは提出・本人の確定・みんなの3タブで、本人側は全員が既定", () => {
+it("シフトは4タブで、変更の集計はみんなのシフトと同じ役職が既定", () => {
   const tabs = SYSTEM_VIEW_SCOPES.filter(scope => scope.pageKey === "system-shift" && scope.tabKey);
   expect(tabs.map(scope => [scope.tabKey, scope.label])).toEqual([
     ["mine", "自分のシフトを提出"],
     ["confirmed", "確定した自分のシフト"],
     ["team", "みんなのシフト"],
+    ["change-report", "変更の集計"],
   ]);
-  for (const scope of tabs.filter(scope => scope.tabKey !== "team"))
+  for (const scope of tabs.filter(scope => ["mine", "confirmed"].includes(scope.tabKey)))
     expect(scope.defaultRoles).toEqual(GARDEN_ROLE_ORDER);
+  expect(tabs[3].defaultRoles).toEqual(tabs[2].defaultRoles);
 });
 
 function allows(label: string, role: GardenRole) {
