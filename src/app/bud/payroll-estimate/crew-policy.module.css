@@ -1,0 +1,55 @@
+.panel, .tables, .posterScroll { min-width: 0; max-width: 100%; }
+.panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: .9rem; }
+.panel h2 { margin: 0; font-size: 1.25rem; }
+.panel h3 { margin: .8rem 0 .25rem; font-size: 1rem; }
+.version { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+.version select { flex: 0 1 auto; min-width: 0; max-width: 100%; text-overflow: ellipsis; }
+.posterScroll { overflow-x: auto; border: 1px solid var(--line, GrayText); border-radius: .25rem; background: white; }
+.paper {
+  display: grid; grid-template-columns: 1.14fr 1fr; gap: 2rem;
+  padding: 1.5rem 1.9rem 2rem; min-width: 75rem;
+  background: white; color: #111; color-scheme: light;
+  font: 600 .58rem/1.35 Arial, "Yu Gothic", sans-serif;
+}
+.paper p { margin: 0 0 .55rem; white-space: pre-wrap; }
+.paper h3, .paper h4 { margin: 0 0 .4rem; font-size: .62rem; }
+.paperHeader { display: flex; justify-content: center; align-items: center; gap: 1rem; margin-bottom: .65rem; text-align: center; }
+.paperHeader h2 { border-bottom: 3px double #111; padding: .16rem .4rem; font-size: .98rem; white-space: nowrap; }
+.paperHeader strong { color: #00f; margin-inline: .45rem; font-size: 1.3rem; }
+.paperHeader div div { margin-bottom: .28rem; }
+.paper table { border-collapse: collapse; color: #111; background: white; }
+.paper th, .paper td { border: 1px solid #111; text-align: center; padding: .16rem .25rem; }
+.matrix { width: 100%; border: 2px solid #111; table-layout: fixed; font-size: .64rem; white-space: nowrap; }
+.matrixTitle { text-align: left !important; background: white; }
+.bronze { background: #9a6837; color: white; }
+.silver { background: #bfbfbf; color: white; }
+.gold { background: #c7c500; color: white; }
+.platinum { background: #98badb; color: white; }
+.diamond { background: linear-gradient(145deg, #ffdb58, #ff3800, #e99a00); color: white; }
+.black { background: linear-gradient(#3a3a3a, #101010); color: white; }
+.wageBand { background: #061e55; color: white; }
+.threshold { color: #00f; }
+.hold { background: #00f; color: white; }
+.empty { background: linear-gradient(to bottom right, transparent 49%, #999 50%, transparent 51%); }
+.leftNotes { padding: 1.1rem 0 0 1.15rem; }
+.red { color: #ef0000; }
+.box { border: 2px solid #111; padding: .15rem .25rem; margin-bottom: .85rem; }
+.box p { font-weight: 400; }
+.box p:last-child { margin-bottom: .12rem; }
+.rightPaper { padding-top: 2.9rem; }
+.rightPaper section { margin-bottom: 1.35rem; }
+.rightPaper caption { text-align: left; padding: .1rem 0; font-weight: bold; }
+.tossAward { padding-left: 1.85rem; }
+.awards { min-width: 10rem; margin-bottom: 1.05rem; }
+.awards thead { background: #f9e4d6; }
+.awards td:last-child, .referral td:last-child { color: #00f; font-size: 1rem; line-height: 1; }
+.tossAward td:last-child { font-size: .66rem; }
+.paired { display: flex; gap: 1.9rem; }
+.rightPaper img { display: block; width: 100%; height: auto; margin-bottom: .85rem; }
+.referral { width: 100%; margin-bottom: .3rem; }
+.referral thead { background: #ff0; }
+.referral td:first-child { font-size: .9rem; }
+.referral td:last-child { font-size: 1.6rem; padding: .2rem; }
+.tables th { text-align: center; }
+.wageForm { grid-template-columns: 1fr; }
+.wageForm label { min-width: 0; }

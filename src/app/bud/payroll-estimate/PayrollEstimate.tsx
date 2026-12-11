@@ -2,16 +2,14 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import DataTable from "@/app/system/_components/DataTable/DataTable";
-import HelpButton from "@/app/system/_components/HelpButton/HelpButton";
 import Modal from "@/app/system/_components/Modal/Modal";
-import SystemBreadcrumb from "@/app/system/_components/SystemBreadcrumb/SystemBreadcrumb";
-import SystemTabs from "@/app/system/_components/SystemTabs/SystemTabs";
-import UpdatedStamp from "@/app/system/_components/UpdatedStamp/UpdatedStamp";
-import { SystemViewButton } from "@/app/system/_components/ViewPermissionButton/SystemViewContext";
+import { useUrlTab } from "@/app/system/_components/SystemTabs/useUrlTab";
 import { monthRange, normalizeName } from "@/app/system/kanri/_lib/kanri-core";
 import { DEFAULT_PAYROLL_BASE_WAGE, DEFAULT_PAYROLL_TRAINING_WAGE } from "@/app/system/kanri/_lib/calc/payroll-sheet";
 import { payrollColumns } from "./payroll-columns";
 import { personFields, wageFields, type PayrollEstimateData } from "./payroll-fields";
+import CrewPolicy from "./CrewPolicy";
+import PayrollChrome, { type PayrollTab, type TabProps } from "./PayrollChrome";
 import styles from "./payroll-estimate.module.css";
 
 const endpoint = "/api/system/kanri/payroll-estimate";
@@ -35,6 +33,11 @@ function readEstimate(month?: string, signal?: AbortSignal) {
 type Editor = { person?: string; original: Record<string, string> };
 
 export default function PayrollEstimate() {
+  const [tab, select] = useUrlTab<PayrollTab>("estimate", key => key === "estimate" || key === "policy");
+  return tab === "policy" ? <CrewPolicy select={select} /> : <EstimatePanel select={select} />;
+}
+
+function EstimatePanel({ select }: TabProps) {
   const [data, setData] = useState<PayrollEstimateData | null>(null);
   const [pending, setPending] = useState<"read" | "save" | "calculate" | null>("read");
   const [error, setError] = useState("");
@@ -126,16 +129,8 @@ export default function PayrollEstimate() {
   const period = data?.grid?.period ?? range;
   const months = data ? [...new Set([...data.months, data.month])].sort().reverse() : [];
 
-  return <section className={styles.page}>
-    <header>
-      <div className={styles.line}>
-        <SystemBreadcrumb root={{ label: "Bud", href: "/bud/dashboard" }} items={[{ label: "給与試算" }]} />
-        <UpdatedStamp label="" date={data?.calculatedAt} showSeconds refreshLabel="給与試算を読み直す"
-          onRefresh={() => void reload(data?.month)} busy={pending === "read"} disabled={Boolean(pending || editor)} />
-      </div>
-      <div className="garden-help-heading"><h1>給与試算</h1><HelpButton /></div>
-    </header>
-    <SystemTabs actions={<SystemViewButton />} />
+  return <PayrollChrome active="estimate" select={select} date={data?.calculatedAt} refresh={() => void reload(data?.month)}
+    busy={pending === "read"} disabled={Boolean(pending || editor)}>
     {error && <p className={styles.error} role="alert">{error}</p>}
     {!data && pending === "read" && <p role="status">読み込んでいます。</p>}
     {data && <>
@@ -175,5 +170,5 @@ export default function PayrollEstimate() {
             step={step} defaultValue={editor.original[key]} readOnly={Boolean(pending)} /></label>)}
       </form>
     </Modal>}
-  </section>;
+  </PayrollChrome>;
 }
