@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { loadLpKintoneContext } from "./lp-context.server";
 import { loadLpCustomerOrderCounts } from "./lp-kintone";
-vi.mock("./lp-kintone", () => ({
+vi.mock("./lp-kintone", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./lp-kintone")>(),
   loadLpScope: vi.fn(async () => [{ bizCode: "hikari", bizName: "ヒカリのプロ", orderListNames: ["ヒカリのプロ"], customerApp: 226, circuitIds: [], recordOrder: 1 }]),
   loadLpCustomerOrderCounts: vi.fn(),
   unmatchedLpOrders: new WeakMap(),

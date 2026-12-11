@@ -115,3 +115,19 @@ it("管理表では工事種別なし・不明の受注を加算せず注意書�
     expect(grid.totals.all.points).toBe(1.4);
     expect(grid.warnings).toEqual([{ code: "point_construction_missing", message: "要確認（工事種別なし）2 件" }]);
 });
+
+it("管理表は同日リトライも集計し、au光プラスは申込プランからタイプを補完できた分だけ増える", () => {
+    const launched = source("2026-11-05");
+    launched.payload.立ち上げ日 = launched.payload.リトライ日 = { value: "2026-11-05" };
+    const withoutType = source("2026-11-06", "自社", "", "au光プラス");
+    const withType = source("2026-11-07", "自社", "", "au光プラス");
+    withType.payload.ドロップダウン_18 = { value: "auひかりプラス　タイプ１　ホーム1G" };
+    const points = soilPointMasters([row(), row({ product: "au光プラス タイプ1", total_points: 1.6, kintone_names: [] })]);
+    const before = calculateKanriSheet({ ...input, points, sourceRows: [launched, withoutType] });
+    const after = calculateKanriSheet({ ...input, points, sourceRows: [launched, withoutType, withType] });
+    expect(before.totals.all).toMatchObject({ total: 1, points: 2 });
+    expect(after.totals.all).toMatchObject({ total: 2, points: 3.6 });
+    expect(missingKanriProducts([withoutType, withType], points, "2026-11")).toEqual([
+        { code: "point_product_missing", message: "ポイント表に無い商材：au光プラス 1件" },
+    ]);
+});

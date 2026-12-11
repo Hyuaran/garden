@@ -1,4 +1,5 @@
 import ExcelJS, { type Cell, type Worksheet } from "exceljs";
+import { auPlusProductFromPlan } from "@/lib/product-points";
 import { CREDIT_FIELDS, CUSTOMER_FIELDS, monthRange, normalizeName, type KanriSourceRow } from "@/app/system/kanri/_lib/kanri-core";
 import { calculateJissekiSheet } from "@/app/system/kanri/_lib/calc/jisseki-sheet";
 import type { KanriPointMaster } from "@/app/system/kanri/_lib/calc/kanri-sheet";
@@ -83,8 +84,8 @@ function sourceRows(sheet: Worksheet, source: "kintone_customer" | "credit_card"
         if (construction) payload.ドロップダウン_39 = { value: construction };
       }
       if (payload.商材名区分2.value === "au光プラス" && !payload.m_product?.value) {
-        const type = plan.match(/タイプ\s*([13])(?!\d)/)?.[1];
-        if (type) payload.m_product = { value: `au光プラス タイプ${type}` };
+        const product = auPlusProductFromPlan(plan);
+        if (product) payload.m_product = { value: product };
       }
     }
     rows.push({ source, sourceApp: sheet.name, recordId, payload });

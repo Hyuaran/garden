@@ -279,7 +279,7 @@ function byStartTime<T extends { start_time: string }>(a: T, b: T) {
 }
 
 // 対応状況 → 結果。定義表に無い値は「対応中」に入れて呼び出し側が注記する
-function resultOf(status: string | null): { key: ResultKey; unknown: boolean } {
+export function resultOf(status: string | null): { key: ResultKey; unknown: boolean } {
   const normalized = status?.trim() ?? "";
   const key = RESULT_BY_STATUS[normalized];
   if (key) return { key, unknown: false };
@@ -432,8 +432,7 @@ function buildBusiness(
         noRecordList.push({ startTime: item.firstCall?.start_time ?? "", number: item.number ?? "", extension: item.extension });
         continue;
       }
-      const createdAt = item.kind === "form" ? null : parseTime(record.createdAt);
-      if (createdAt && jstDateString(createdAt) < input.from) {
+      if (item.kind !== "form" && isPreviousLpCustomer(record, input.from)) {
         results.excluded += 1;
         previousCustomerCalls += 1;
         continue;
@@ -513,7 +512,7 @@ function sumConnected(groups: Record<Judgement, LpFunnelCounts>) {
 }
 
 // 番号 → レコード（全レコード・番号 4 項目のどれか・重複は除く・複数は作成日時が最新）
-function buildRecordIndex(records: LpCustomerRecord[]): Map<string, LpCustomerRecord> {
+export function buildRecordIndex(records: LpCustomerRecord[]): Map<string, LpCustomerRecord> {
   const index = new Map<string, LpCustomerRecord>();
   for (const record of records) {
     if ((record.status?.trim() ?? "") === DUPLICATE_STATUS) continue;
@@ -530,6 +529,11 @@ function buildRecordIndex(records: LpCustomerRecord[]): Map<string, LpCustomerRe
     }
   }
   return index;
+}
+
+export function isPreviousLpCustomer(record: LpCustomerRecord, from: string) {
+  const createdAt = parseTime(record.createdAt);
+  return createdAt !== null && jstDateString(createdAt) < from;
 }
 
 // ---------- 合計列 ----------

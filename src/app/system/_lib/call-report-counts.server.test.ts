@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { countReportCustomers, countReportTelema, loadCallReportCounts } from "./call-report-counts.server";
 import { countLpRegisteredRecords, type LpCustomerRecord } from "./lp-kintone";
 import type { LpContext } from "./lp-context.server";
-import type { CallMetricsResponse } from "./call-metrics";
+import { summarizeCallMetrics, type CallMetricsResponse } from "./call-metrics";
+import { buildCallReport } from "./call-report";
 const event = (id: string, sales_id: string | null, flag: string, time = "12:00:00") => ({ id, sales_id, flag, time, date: "2026-10-20" });
 const record = (id: string, status: string, phones: Record<string, unknown>, createdAt = "2026-10-20T01:00:00Z"): LpCustomerRecord => ({ id, status, phones, createdAt, assignee: null, source: null, slot: null });
 describe("配信用の営業ID集計", () => {
@@ -33,9 +34,9 @@ describe("配信用のWEB顧客数", () => {
       record("4", "対象外（連絡つかず）", { phone: "09033333333" }),
       record("5", "重複", { phone: "09044444444" }),
     ];
-    expect(countReportCustomers(["09011111111", "+81 90 1111 1111", "09022222222", "09033333333", "09044444444", "09055555555", "非通知", "2001"], records)).toEqual({ handled: 5, effective: 2 });
-    expect(countReportCustomers(["09011111111"], null)).toEqual({ handled: 1, effective: null });
-    expect(countReportCustomers([], [])).toEqual({ handled: 0, effective: 0 });
+    expect(countReportCustomers(["09011111111", "+81 90 1111 1111", "09022222222", "09033333333", "09044444444", "09055555555", "非通知", "2001"], records, "2026-10-20")).toEqual({ handled: 5, effective: 2 });
+    expect(countReportCustomers(["09011111111"], null, "2026-10-20")).toEqual({ handled: 1, effective: null });
+    expect(countReportCustomers([], [], "2026-10-20")).toEqual({ handled: 0, effective: 0 });
   });
   it("前確内訳は登録日基準で重複・期間外を除外", () => {
     const records = [record("1", "前確待ち", {}), record("2", "前確NG", {}), record("3", "申込み", {}), record("4", "重複", {}), record("5", "前確NG", {}, "2026-10-19T01:00:00Z")];
@@ -51,5 +52,24 @@ describe("配信用のWEB顧客数", () => {
     expect(metrics.lp!.businesses[0].reportCustomers).toBeUndefined();
     client.rpc.mockResolvedValue({ data: { authorized: false }, error: null });
     await expect(loadCallReportCounts(client, metrics, context, new Date())).rejects.toThrow("配信集計");
+  });
+  it("12/10 21時の電気窓口は対応7人から既存顧客2人を引いて有効5人・71.4%", async () => {
+    const from = "2026-12-10";
+    const bizCode = "denki-uketsuke";
+    const bizName = "電気お申込み受付窓口";
+    const row = { bizCode, bizName, recordOrder: 1, inbound: 7, answered: 7, missed: 0, voicemail: 0, outbound: 0, outboundAnswered: 0, talkSeconds: 0, applications: 0, unassignedApplications: 0 };
+    const metrics: CallMetricsResponse = { from, to: from, listName: null, employeeName: null, metrics: [], employeeMetrics: [], lastImportedAt: null, innovera: { hasRows: true, stopped: false, lastSyncAt: null }, lp: { businesses: [row], totals: null, notes: [], unregisteredExtensionSummary: null } };
+    const phones = Array.from({ length: 7 }, (_, index) => ({ circuit_id: 166, number: `0900000000${index}` }));
+    const records = [
+      record("1", "前確OK", { phone: phones[0].number }, "2026-12-09T14:59:59Z"),
+      record("2", "対応中", { 架電連絡先: phones[1].number }, "2026-12-08T12:00:00Z"),
+      record("3", "対応中", { phone: phones[2].number }, "2026-12-09T15:00:00Z"),
+    ];
+    const context = { lpCircuitIds: [166], lpScope: [{ bizCode, circuitIds: [166], customerApp: 235 }], recordsByApp: new Map([[235, records]]) } as LpContext;
+    const client = { rpc: vi.fn().mockResolvedValue({ data: { authorized: true, telema_events: [], confirmed_sales: [], phones }, error: null }) };
+    const asOf = new Date("2026-12-10T12:00:00Z");
+    const result = await loadCallReportCounts(client, metrics, context, asOf);
+    expect(result.lp?.businesses[0].reportCustomers).toEqual({ handled: 7, effective: 5 });
+    expect(buildCallReport(summarizeCallMetrics(result), asOf, result).text).toContain("有効顧客率：71.4％（5件）");
   });
 });

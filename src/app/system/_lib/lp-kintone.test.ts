@@ -8,6 +8,7 @@ vi.mock("@/lib/kintone/records", () => ({
 }));
 
 import { loadLpCustomerOrderCounts, unmatchedLpOrders, countLpRegisteredRecords, countLpApplications, loadLpCustomerRecords, loadLpScope, type LpCustomerRecord } from "./lp-kintone";
+import { loadLpKintoneContext } from "./lp-context.server";
 
 const v = (value: unknown) => ({ value });
 
@@ -87,6 +88,39 @@ describe("loadLpCustomerRecords（顧客アプリ）", () => {
     await loadLpCustomerRecords(226);
     const [, , , fields] = getAllRecords.mock.calls[0];
     expect(fields).toContain("対応状況");
+    expect(fields).not.toContain("CV_受注連携");
+  });
+
+  it("電気の前確OKを連携前は顧客アプリ、連携後は顧客一覧で1件と数える", async () => {
+    vi.stubEnv("KINTONE_LP_BIZ_MASTER_TOKEN", "token-239");
+    vi.stubEnv("KINTONE_KANRI_CUSTOMER_TOKEN", "token-10");
+    vi.stubEnv("KINTONE_FLETS_TOKEN", "token-251");
+    const day = "2026-12-10";
+    const bizName = "電気お申込み受付窓口";
+    getRecords.mockResolvedValue([{ biz_code: v("denki"), biz_name: v(bizName), customer_app: v("235") }]);
+    let transferred = false;
+    getAllRecords.mockImplementation(async (app: number) => {
+      if (app === 10) return transferred ? [{ B_リスト名: v(`WEB_${bizName}`), 受注日: v(day) }] : [];
+      if (app !== 235) return [];
+      return [
+        { status: v("前確OK"), 作成日時: v(`${day}T01:30:00Z`), CV_受注連携: v(transferred ? ["連携済み"] : []) },
+        { status: v("前確OK"), 作成日時: v("2026-12-09T14:59:59Z"), CV_受注連携: v([]) },
+        { status: v("前確待ち"), 作成日時: v(`${day}T01:00:00Z`), CV_受注連携: v([]) },
+      ];
+    });
+    try {
+      const before = await loadLpKintoneContext(day, day);
+      expect(before.lpCustomerOrderCountsByBiz?.get("denki")).toBe(1);
+      expect(before.lpRegisteredCountsByBiz.get("denki")?.applications).toBe(1);
+      expect(getAllRecords).toHaveBeenCalledWith(235, "token-235", "", expect.arrayContaining(["CV_受注連携"]));
+      transferred = true;
+      const after = await loadLpKintoneContext(day, day);
+      expect(after.lpCustomerOrderCountsByBiz?.get("denki")).toBe(1);
+      await loadLpCustomerRecords(251);
+      expect(getAllRecords.mock.lastCall?.[3]).not.toContain("CV_受注連携");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("1 回失敗したら 3 秒後にやり直し、それでも失敗なら null", async () => {

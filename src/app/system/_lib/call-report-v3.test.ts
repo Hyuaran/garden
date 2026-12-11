@@ -75,13 +75,30 @@ describe("本文v3の集計", () => {
     const result = reportPoints(orders, [row("コラボ", "hakuchi", "collab", 1.1), row("NURO", "lp", "nuro", 1.2)]);
     expect(result.text).toBe("\n\n【テレマ全体】\n合計件数：3.4P\n立ち上げ：1.1P\n　白地-コラボ1.1P（コラボ 1件）\n管理会社回収：2.3P\n　白地-コラボ1.1P（コラボ 1件）\n　LP-NURO1.2P（NURO 1件）");
   });
+  it("12/11の同日リトライ立ち上げを除き、前日以前のリトライは立ち上げに含める", () => {
+    const day = "2026-12-11";
+    const customer = (product: string, retryDate?: string) => record({
+      実績日: day, 実績可否: "可", 商材名区分2: product, 事業名: "自社", B_リスト名: "WEB_窓口",
+      ...(retryDate ? { 立ち上げ日: day, リトライ日: retryDate } : {}),
+    });
+    const orders = reportOrders([
+      customer("Softbank光", day), customer("エネワンガス", "2026-12-06"), customer("当日受注"),
+    ], day);
+    const result = reportPoints(orders, [
+      row("Softbank光", "lp", "collab", 0.7), row("エネワンガス", "lp", "denki", 0.2), row("当日受注", "lp", "collab", 0.4),
+    ]);
+    expect(orders).toHaveLength(2);
+    expect(result.text).toContain("合計件数：0.6P\nLP：0.4P");
+    expect(result.text).toContain("立ち上げ：0.2P\n　LP-でんき0.2P（エネワンガス 1件）");
+    expect(result.text).not.toContain("Softbank光");
+  });
   it("ポイント表の合計付与Pと配信の内訳を使い、ゼロを消し不明商材を警告する", () => {
     const orders = reportOrders([record({ 受注日: date, 実績日: date, 実績可否: "可", 商材名区分2: "コラボ", 事業名: "自社" }), record({ 受注日: date, 実績日: date, 実績可否: "可", 商材名区分2: "au光プラス", 事業名: "自社" })], date);
     const result = reportPoints(orders, [row("コラボ", "hakuchi", "collab", 1.2)]);
     expect(result.text).toBe("\n\n【テレマ全体】\n合計件数：1.2P\n白地：1.2P\n　コラボ1.2P（コラボ 1件）");
     expect(reportPoints([], []).text).toBe("\n\n【テレマ全体】\n合計件数：0.0P");
     expect(result.text).not.toContain("AU0");
-    expect(result.warnings).toEqual(["⚠ポイント表に無い商材：au光プラス 1件"]);
+    expect(result.warnings).toEqual(["⚠au光プラス（タイプ未入力）1件"]);
   });
   it("ポイント表の商品名でまとめ、件数の降順と同数なら商品名順で表示する", () => {
     const orders = reportOrders(["BB光", "Ichi光", "AI光", "Ichi光の別名"].map(product => record({
@@ -113,13 +130,14 @@ describe("本文v3の集計", () => {
   it("商材名区分2 で表に無いときは「商材区分2（マスタ）」で探す（タイプなしの au光プラス）", () => {
     const rec = (fields: Record<string, string>) => Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, { value: v }]));
     const orders = reportOrders([
-      rec({ 受注日: date, 実績日: date, 実績可否: "可", 事業名: "自社", B_リスト名: "", 商材名区分2: "au光プラス", m_product: "au光プラス タイプ3", 商材ステータス: "" }),
+      rec({ 受注日: date, 実績日: date, 実績可否: "可", 事業名: "自社", B_リスト名: "", 商材名区分2: "au光プラス", m_product: "au光プラス タイプ3", ドロップダウン_18: "auひかりプラス　タイプ1　ホーム1G", 商材ステータス: "" }),
+      rec({ 受注日: date, 実績日: date, 実績可否: "可", 事業名: "自社", 商材名区分2: "au光プラス", ドロップダウン_18: "auひかりプラス　タイプ１　ホーム1G" }),
       rec({ 受注日: date, 実績日: date, 実績可否: "可", 事業名: "自社", B_リスト名: "", 商材名区分2: "au光プラス", m_product: "", 商材ステータス: "" }),
     ] as never, date);
     const row = (product: string, total: number) => ({ id: product, product, channel: "hakuchi", category: "kaisen", report_group: "au", start_date: date, end_date: null, total_points: total, toss_points: 0.2, closer_points: total - 0.2, unit_price: null, has_option: null, kintone_names: [], sort_order: 0, note: null, updated_at: date, updated_by: null });
-    const result = reportPoints(orders, [row("au光プラス タイプ3", 2.0)] as never);
-    expect(result.text).toContain("合計件数：2.0P");
-    expect(result.warnings.join("")).toContain("au光プラス 1件");
+    const result = reportPoints(orders, [row("au光プラス タイプ3", 2.0), row("au光プラス タイプ1", 1.6)] as never);
+    expect(result.text).toContain("合計件数：3.6P");
+    expect(result.warnings).toEqual(["⚠au光プラス（タイプ未入力）1件"]);
   });
 });
 

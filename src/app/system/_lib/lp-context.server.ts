@@ -3,7 +3,7 @@
 // INNOVERA の写し（RPC system_innovera_funnel_calls）と突き合わせて「対応と結果」（§5.6）を作る。
 
 import { buildLpFunnel, formCountInRange, normalizePhoneNumber, isValidPhoneNumber, type LpFunnelCalls, type LpFunnelResult } from "./lp-funnel";
-import { unmatchedLpOrders, loadLpCustomerOrderCounts, countLpRegisteredRecords, type LpRegisteredCounts, countLpApplications, loadLpCustomerRecords, loadLpScope, lpCustomerAppTokenEnv, type LpCustomerRecord, type LpScopeBusiness } from "./lp-kintone";
+import { unmatchedLpOrders, loadLpCustomerOrderCounts, countLpRegisteredRecords, type LpRegisteredCounts, countLpApplications, countPendingLpOrders, loadLpCustomerRecords, loadLpScope, lpCustomerAppTokenEnv, type LpCustomerRecord, type LpScopeBusiness } from "./lp-kintone";
 
 type RpcClient = { rpc: (name: string, params: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }> };
 
@@ -49,6 +49,10 @@ export async function loadLpKintoneContext(from: string, to: string) {
         notes.push(`WEB申込み（kintone）を取得できませんでした：${biz.bizName}`);
       } else {
         lpApplicationCountsByBiz.set(biz.bizCode, countLpApplications(records, from, to));
+        if (lpCustomerOrderCountsByBiz) {
+          const pending = countPendingLpOrders(records, from, to);
+          lpCustomerOrderCountsByBiz.set(biz.bizCode, (lpCustomerOrderCountsByBiz.get(biz.bizCode) ?? 0) + pending);
+        }
       }
     }
   }

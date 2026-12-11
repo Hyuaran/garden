@@ -60,6 +60,12 @@ export type Order = {
 };
 export const normalizeProduct = (name: string) =>
   name.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+
+export function auPlusProductFromPlan(plan: string) {
+  const type = plan.normalize("NFKC").match(/タイプ\s*([13])(?!\d)/)?.[1];
+  return type ? `au光プラス タイプ${type}` : "";
+}
+
 export const roundPoints = (value: number) => Math.round(value * 100) / 100;
 export function validDate(value: string) {
   return (

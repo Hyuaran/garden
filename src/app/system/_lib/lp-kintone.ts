@@ -19,12 +19,13 @@ export type LpCustomerRecord = {
   source: unknown;
   slot: unknown;
   phones: Record<string, unknown>;
+  orderTransferred?: boolean;
 };
 
 const LP_BIZ_MASTER_APP_ID = Number(process.env.KINTONE_LP_BIZ_MASTER_APP_ID || 239);
-const CUSTOMER_APP_CONFIG: Record<number, { tokenEnv: string; statusField: string }> = {
+const CUSTOMER_APP_CONFIG: Record<number, { tokenEnv: string; statusField: string; orderTransferField?: string }> = {
   226: { tokenEnv: "KINTONE_HIKARI_PRO_TOKEN", statusField: "対応状況" },
-  235: { tokenEnv: "KINTONE_DENKI_START_TOKEN", statusField: "status" },
+  235: { tokenEnv: "KINTONE_DENKI_START_TOKEN", statusField: "status", orderTransferField: "CV_受注連携" },
   251: { tokenEnv: "KINTONE_FLETS_TOKEN", statusField: "対応状況" },
 };
 
@@ -125,7 +126,9 @@ export async function loadLpCustomerRecords(app: number): Promise<LpCustomerReco
   const token = process.env[config.tokenEnv];
   if (typeof token !== "string" || !token) return null;
   const apiToken: string = token;
-  const fields = ["$id", "作成日時", config.statusField, "対応担当者", "source", "slot", ...PHONE_FIELDS] as const;
+  const orderTransferField = config.orderTransferField;
+  const fields = ["$id", "作成日時", config.statusField, "対応担当者", "source", "slot", ...PHONE_FIELDS];
+  if (orderTransferField) fields.push(orderTransferField);
   async function read() {
     const rows = await getAllRecords(app, apiToken, "", fields);
     return rows.map((record) => ({
@@ -136,6 +139,9 @@ export async function loadLpCustomerRecords(app: number): Promise<LpCustomerReco
       source: value(record, "source"),
       slot: value(record, "slot"),
       phones: Object.fromEntries(PHONE_FIELDS.map((field) => [field, value(record, field)])),
+      ...(orderTransferField && {
+        orderTransferred: [value(record, orderTransferField)].flat().includes("連携済み"),
+      }),
     }));
   }
   try {
@@ -195,7 +201,16 @@ export function countLpRegisteredRecords(records: LpCustomerRecord[] | null, fro
   return counts;
 }
 
-// 配信本文の受注は顧客一覧 app10 の受注日で数える。
+// 連携待ちの前確OKは、本文の前確OK内訳と同じ登録日（JST）で補う。
+export function countPendingLpOrders(records: LpCustomerRecord[], from: string, to: string) {
+  return records.filter(record => {
+    if (record.status !== "前確OK" || record.orderTransferred !== false) return false;
+    const day = jstDate(record.createdAt);
+    return day != null && day >= from && day <= to;
+  }).length;
+}
+
+// 配信本文の受注のうち、顧客一覧 app10 にある分を受注日で数える。
 // 事業に結びつかなかった受注（リスト名が WEB_〇〇 で〇〇が事業マスタの名前と違う）。本文の最後に知らせる
 export const unmatchedLpOrders = new WeakMap<Map<string, number>, Map<string, number>>();
 

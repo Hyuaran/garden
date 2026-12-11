@@ -1,6 +1,6 @@
 import type { CallMetricsResponse } from "./call-metrics";
 import type { LpContext } from "./lp-context.server";
-import { isValidPhoneNumber, normalizePhoneNumber } from "./lp-funnel";
+import { buildRecordIndex, isPreviousLpCustomer, isValidPhoneNumber, normalizePhoneNumber, resultOf } from "./lp-funnel";
 import type { LpCustomerRecord } from "./lp-kintone";
 
 type TelemaEvent = { id: string; sales_id: string | null; flag: string; date: string; time: string | null };
@@ -27,24 +27,15 @@ export function countReportTelema(events: TelemaEvent[], confirmedSales: string[
     ng: [...confirmed.values()].filter(e => e.flag === "前確NG").length,
   };
 }
-const excludedStatuses = new Set(["対象外（現アナ等）", "対象外（契約不可）", "対象外（連絡つかず）"]);
-
 // lp-funnel と同じ全電話項目・重複除外・最新作成日時による照合。
-export function countReportCustomers(numbers: string[], records: LpCustomerRecord[] | null) {
+export function countReportCustomers(numbers: string[], records: LpCustomerRecord[] | null, from: string) {
   const unique = new Set(numbers.map(normalizePhoneNumber).filter(isValidPhoneNumber));
   if (records === null) return { handled: unique.size, effective: null };
-  const byPhone = new Map<string, LpCustomerRecord>();
-  for (const record of records) {
-    if (record.status?.trim() === "重複") continue;
-    for (const field of ["phone", "電話番号_ハイフンなし", "携帯番号_ハイフンなし", "架電連絡先"]) {
-      const value = record.phones?.[field];
-      const phone = normalizePhoneNumber(value);
-      if (!isValidPhoneNumber(phone)) continue;
-      const current = byPhone.get(phone);
-      if (!current || (Date.parse(record.createdAt ?? "") || 0) >= (Date.parse(current.createdAt ?? "") || 0)) byPhone.set(phone, record);
-    }
-  }
-  const excluded = [...unique].filter(phone => excludedStatuses.has(byPhone.get(phone)?.status?.trim() ?? "")).length;
+  const byPhone = buildRecordIndex(records);
+  const excluded = [...unique].filter(phone => {
+    const record = byPhone.get(phone);
+    return record && (isPreviousLpCustomer(record, from) || resultOf(record.status).key === "excluded");
+  }).length;
   return { handled: unique.size, effective: unique.size - excluded };
 }
 
@@ -58,7 +49,7 @@ export async function loadCallReportCounts(client: { rpc: (name: string, params:
     lp: metrics.lp ? { ...metrics.lp, businesses: metrics.lp.businesses.map(row => {
       const biz = context.lpScope?.find(b => b.bizCode === row.bizCode);
       const numbers = counts.phones.filter(p => biz?.circuitIds.includes(p.circuit_id)).map(p => p.number);
-      return { ...row, reportCustomers: metrics.innovera?.hasRows ? countReportCustomers(numbers, context.recordsByApp.get(biz?.customerApp ?? 0) ?? null) : null };
+      return { ...row, reportCustomers: metrics.innovera?.hasRows ? countReportCustomers(numbers, context.recordsByApp.get(biz?.customerApp ?? 0) ?? null, metrics.from) : null };
     }) } : metrics.lp,
   };
 }

@@ -1,4 +1,4 @@
-import { CHANNELS, REPORT_GROUPS, pointForWithReason, CONSTRUCTION_FIELDS, roundPoints, resolveChannel, type Channel, type Order as PointOrder, type PointRow } from "@/lib/product-points";
+import { CHANNELS, REPORT_GROUPS, auPlusProductFromPlan, pointForWithReason, CONSTRUCTION_FIELDS, roundPoints, resolveChannel, type Channel, type Order as PointOrder, type PointRow } from "@/lib/product-points";
 import type { KintoneRecord } from "@/lib/kintone/records";
 import { fieldValue } from "../kanri/_lib/kanri-core";
 import type { EmployeeCallMetricRow } from "./call-metrics";
@@ -52,11 +52,12 @@ export function reportOrders(records: KintoneRecord[], date: string, credit = fa
   return records.flatMap(r => {
     const orderDate = credit ? text(r, "日付_4") || text(r, "紹介日") : text(r, "実績日");
     if (orderDate !== date || (!credit && text(r, "実績可否") !== "可")) return [];
+    const launchDate = text(r, "立ち上げ日");
+    if (!credit && launchDate === orderDate && text(r, "リトライ日") === launchDate) return [];
     const order = extractPointOrder(r, orderDate, credit);
     if (!order?.channel) return [];
     // 実績日が管理会社回収日なら「管理会社回収」、立ち上げ日なら「立ち上げ」、それ以外は当日受注。
     const collectedDate = text(r, "管理会社回収日");
-    const launchDate = text(r, "立ち上げ日");
     const kind: Order["kind"] = credit ? "today"
       : collectedDate && collectedDate === orderDate ? "kaishu"
       : launchDate && launchDate === orderDate ? "tachiage" : "today";
@@ -75,9 +76,11 @@ export function extractPointOrder(r: KintoneRecord, orderDate: string, credit = 
     // 顧客一覧は「商材区分2（マスタ）」（m_product）も持つ。商材名区分2 で表に無いとき（例：タイプなしの「au光プラス」）だけ使う
     const masterProduct = credit ? "" : text(r, "m_product");
     const product = text(r, "商材名区分2");
+    const planProduct = !credit && product === "au光プラス" && !masterProduct
+      ? auPlusProductFromPlan(text(r, "ドロップダウン_18")) : "";
     const [constructionField, masterConstructionField] = CONSTRUCTION_FIELDS;
     return {
-      productName: credit ? text(r, "ドロップダウン_12") || product : product || masterProduct,
+      productName: credit ? text(r, "ドロップダウン_12") || product : planProduct || product || masterProduct,
       masterProduct,
       orderDate,
       channel,
@@ -87,6 +90,7 @@ export function extractPointOrder(r: KintoneRecord, orderDate: string, credit = 
 export function reportPoints(orders: Order[], rows: PointRow[]) {
   let total = 0;
   let invalidConstruction = 0;
+  let missingAuPlusType = 0;
   const missing = new Map<string, number>();
   function aggregate(channel: Channel, kind: Order["kind"], prefix = "") {
     let subtotal = 0;
@@ -94,7 +98,11 @@ export function reportPoints(orders: Order[], rows: PointRow[]) {
     for (const order of orders.filter(o => o.channel === channel && o.kind === kind)) {
       const { row, invalidConstruction: needsReview } = pointForWithReason(rows, order);
       if (needsReview) { invalidConstruction++; continue; }
-      if (!row) { missing.set(order.productName, (missing.get(order.productName) ?? 0) + 1); continue; }
+      if (!row) {
+        if (order.productName === "au光プラス" && !order.masterProduct) missingAuPlusType++;
+        else missing.set(order.productName, (missing.get(order.productName) ?? 0) + 1);
+        continue;
+      }
       subtotal = roundPoints(subtotal + row.total_points);
       const group = groups.get(row.report_group) ?? { points: 0, products: new Map<string, number>() };
       group.points = roundPoints(group.points + row.total_points);
@@ -133,6 +141,7 @@ export function reportPoints(orders: Order[], rows: PointRow[]) {
     text: `\n\n【テレマ全体】\n${[`合計件数：${total.toFixed(1)}P`, ...buckets].join("\n")}`,
     warnings: [
       ...[...missing].map(([name, count]) => `⚠ポイント表に無い商材：${name} ${count}件`),
+      ...(missingAuPlusType ? [`⚠au光プラス（タイプ未入力）${missingAuPlusType}件`] : []),
       ...(invalidConstruction ? [`⚠要確認（工事種別なし）${invalidConstruction} 件`] : []),
     ],
   };

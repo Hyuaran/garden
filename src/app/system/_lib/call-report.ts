@@ -58,7 +58,7 @@ function lpTrafficTotal(metrics?: CallMetricsResponse) {
 const formatLpRate = (value: number | null | undefined) => value == null ? "-" : `${(value * 100).toFixed(1)}％`;
 const formatLpCountUnit = (value: number | null | undefined) => value == null ? "-" : `${value.toLocaleString("ja-JP")}件`;
 
-// 本文 v3。受注は顧客一覧の受注日、前確内訳は登録日、顧客数は LP 回線のユニーク番号。
+// 本文 v3。受注は顧客一覧の受注日と未連携の前確OK、前確内訳は登録日、顧客数はLP回線のユニーク番号。
 // 記録なしがあるときだけ最後に「⚠Kintone記録なし：n件」。見出し行【WEBインバウンド】は置かない
 function lpBusinessBlock(row: LpBusinessMetricRow, funnel: LpFunnelBusiness | undefined) {
   const registered = row.registeredCounts;

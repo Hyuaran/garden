@@ -47,7 +47,7 @@ describe("配信v3の読み込み（外部接続はすべてモック）", () =>
     expect(result.reportV3?.points).toContain("合計件数：2.8P");
     expect(mocks.records).toHaveBeenCalledWith(10, "mock-customer",
       `実績日 = "${date}" and 実績可否 in ("可")`,
-      expect.arrayContaining(["実績日", "実績可否", "立ち上げ日"]));
+      expect.arrayContaining(["実績日", "実績可否", "立ち上げ日", "リトライ日", "ドロップダウン_18"]));
     expect(mocks.records.mock.calls.filter(([app]) => app !== 10).map(([app]) => app)).toEqual(creditApps());
     expect(result.reportV3?.warnings).toEqual(["⚠クレカのアプリ 94 を読めませんでした"]);
     const output = buildCallReport(summarizeCallMetrics(result), new Date(date + "T06:00:00Z"), result);
