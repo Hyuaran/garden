@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ access:vi.fn(), admin:vi.fn(), sync:vi.fn(), cron:vi.fn() }));
+const mocks = vi.hoisted(() => ({ access:vi.fn(), admin:vi.fn(), sync:vi.fn(), cron:vi.fn(), notice:vi.fn(), after:vi.fn() }));
+vi.mock("next/server", async importOriginal => ({ ...await importOriginal<typeof import("next/server")>(), after:mocks.after }));
+vi.mock("@/lib/bud/mf/jisha-carrier-notice",()=>({runJishaCarrierNotice:mocks.notice}));
 vi.mock("@/lib/bud/mf/access",()=>({mfAccess:mocks.access}));
 vi.mock("@/lib/supabase/admin",()=>({getSupabaseAdmin:mocks.admin}));
 vi.mock("@/lib/bud/mf/sync",()=>({syncMf:mocks.sync}));
@@ -11,6 +13,20 @@ import { GET as snapshot } from "./snapshot/route";
 beforeEach(()=>vi.resetAllMocks());
 const request = (body:unknown) => new Request("https://garden.test/api/bud/mf-accounts",{method:"PATCH",body:JSON.stringify(body)});
 describe("MF route permissions",()=>{
+  it("keeps successful sync independent of a failing notification", async () => {
+    mocks.cron.mockReturnValue({ok:true});
+    mocks.admin.mockReturnValue("db");
+    mocks.sync.mockResolvedValue({ok:true});
+    mocks.notice.mockRejectedValue(new Error("Chatwork failed"));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect((await GET(new Request("https://garden.test"))).status).toBe(200);
+      expect(mocks.notice).not.toHaveBeenCalled();
+      await expect(mocks.after.mock.calls[0][0]()).resolves.toBeUndefined();
+      expect(mocks.notice).toHaveBeenCalledWith("db");
+      expect(log).toHaveBeenCalled();
+    } finally { log.mockRestore(); }
+  });
   it("requires a valid cron secret before creating an admin client",async()=>{
     mocks.cron.mockReturnValue({ok:false,status:401,reason:"invalid"});
     expect((await GET(new Request("https://garden.test"))).status).toBe(401);
