@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { calc } from "../crew-policy/seed.test-fixture";
-import { calculatePerson, compareAporan, type Day, type ImportedPerson, type MonthlyOptions, type State } from ".";
+import { calculatePerson, compareAporan, skipAporan, type Day, type ImportedPerson, type MonthlyOptions, type State } from ".";
 import { readMonthlyAttendance } from "./attendance";
 
 const policy = { ...calc, monthly: {
@@ -117,4 +117,11 @@ it("中継の最初の失敗で残りの日を読まない", async () => {
   const relay = vi.fn().mockResolvedValueOnce([]).mockRejectedValueOnce(new Error("timeout"));
   await expect(readMonthlyAttendance(december, [], 30, relay)).rejects.toThrow("timeout");
   expect(relay).toHaveBeenCalledTimes(2);
+});
+
+it("アポランで部署が退職の人は計算しない", () => {
+  const row = { department: "退職", status: "ゴールド", wage: 1500, points: 0, hours: 0, efficiency: 0 };
+  expect(skipAporan(row)).toBe(true);
+  expect(skipAporan({ ...row, department: "宮永チーム" })).toBe(false);
+  expect(skipAporan({ ...row, department: "宮永チーム", status: "社員" })).toBe(true);
 });

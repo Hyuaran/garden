@@ -23,7 +23,8 @@ export type State = {
 export type Day = { employee_id: string; work_date: string; work_minutes: number; rounded_minutes: number };
 export type Difference = { label: string; sheet: string | number | null; garden: string | number | null };
 export type Result = ReturnType<typeof calculatePerson>["result"];
-export const skipAporan = (row: Aporan) => ["社員", "対象外", "派遣"].includes(row.status);
+// 社員・対象外・派遣と、アポランで部署が「退職」の人（その月は働いていない）は計算しない。
+export const skipAporan = (row: Aporan) => ["社員", "対象外", "派遣"].includes(row.status) || row.department === "退職";
 export const aporanFor = (person: ImportedPerson) => person.aporan[0];
 export const roundedMinutes = (minutes: number, unit: number) => Math.floor(minutes / unit) * unit;
 
