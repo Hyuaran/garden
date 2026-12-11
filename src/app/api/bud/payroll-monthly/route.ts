@@ -25,7 +25,7 @@ type Month = {
 };
 type SavedState = { employee_id: string; state: State; confirmed_at: string | null };
 type Policy = { id: string; calc: PolicyCalc & { monthly: MonthlyOptions } };
-type RosterRow = { employee_id: string; name: string; kot_employee_id: string | null } & PayrollRosterStatus;
+type RosterRow = { employee_id: string; name: string; kot_employee_id: string | null; employment_type?: string | null } & PayrollRosterStatus;
 class InputError extends Error {}
 
 function checked<T>(response: { data: T; error: unknown }): T {
@@ -223,7 +223,7 @@ export async function POST(request: Request) {
     const write = async (action: string, data: unknown) => {
       checked(await db.rpc("bud_payroll_write", { p_action: action, p_month: month, p_actor: userId, p_revision: revision, p_data: data }));
     };
-    const roster = () => all<RosterRow>((from, to) => db.from("root_employees").select("employee_id,name,kot_employee_id,is_active,termination_date")
+    const roster = () => all<RosterRow>((from, to) => db.from("root_employees").select("employee_id,name,kot_employee_id,is_active,termination_date,employment_type")
       .is("deleted_at", null).order("employee_id").range(from, to));
 
     if (body.action === "import") {
@@ -266,8 +266,11 @@ export async function POST(request: Request) {
     } else if (body.action === "attendance") {
       const [employees, policy, latest] = await Promise.all([roster(), policyFor(db, month), latestImport(db, month)]);
       if (!latest) throw new InputError("先に①の管理表を取り込んでください。");
-      // 照らし合わせと勤務時間は、管理表に載っているクルーだけを対象にする（ほかの社員は出さない）。
-      const crew = new Set((await readPeople(db, latest.id)).map(person => person.employee_id).filter(Boolean));
+      // 照らし合わせと勤務時間は、管理表に載っているアルバイトのクルーだけを対象にする
+      // （役員・正社員・業務委託や管理表にない社員は出さない。総務のアルバイト給与チェックと同じ範囲）。
+      const listed = new Set((await readPeople(db, latest.id)).map(person => person.employee_id).filter(Boolean));
+      const crew = new Set(employees.filter(row => listed.has(row.employee_id) && row.employment_type === "アルバイト")
+        .map(row => row.employee_id));
       const data = await readMonthlyAttendance(month, employees, policy.calc.attendanceMinutes,
         (path, timeout) => punchRelay({ method: "GET", path }, viewer.employeeId, false, timeout))
         .catch(error => { throw new InputError(error instanceof Error ? error.message : "勤怠を取り込めませんでした。"); });
