@@ -27,7 +27,7 @@ https://garden-os.net/system/call-metrics
 有効率：38.5％
 受注数：5件（前確待ち4件／前確NG1件／前確OK6件）
 受注率：0.6％
-前確OK率：85.7％
+前確OK率：120.0％
 
 ■ヒカリのプロ
 発着信：17件（着信6件／発信11件）
@@ -35,7 +35,7 @@ https://garden-os.net/system/call-metrics
 対応顧客数：12人
 有効顧客率：83.3％（10件）
 受注数：3件（前確待ち1件／前確NG0件／前確OK2件）
-前確OK率：100.0％
+前確OK率：66.7％
 [/info]`);
   });
   it("稼働時間の合計で割り、内線未登録の時間を除く", () => {
@@ -55,6 +55,7 @@ https://garden-os.net/system/call-metrics
     m.employeeMetrics.forEach(r => { r.workSeconds = 0; r.effectiveCount = 0; });
     m.reportTelema = { acquired: 0, waiting: 0, ok: 0, ng: 0 };
     m.lp!.businesses[0].reportCustomers = { handled: 0, effective: 0 };
+    m.lp!.businesses[0].customerOrders = 0;
     m.lp!.businesses[0].registeredCounts = { denominator: 0, preconfirmWaiting: 0, preconfirmNg: 0, applications: 0, won: 0, excluded: 0 };
     const text = report(m).text;
     expect(text).toContain("平均コール数/ｈ：-");

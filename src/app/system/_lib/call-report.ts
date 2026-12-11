@@ -75,7 +75,7 @@ function lpBusinessBlock(row: LpBusinessMetricRow, funnel: LpFunnelBusiness | un
     `対応顧客数：${customers ? `${customers.handled.toLocaleString("ja-JP")}人` : "-"}`,
     `有効顧客率：${formatLpRate(denominator && customers?.effective != null ? customers.effective / denominator : null)}（${formatLpCountUnit(customers?.effective)}）`,
     `受注数：${formatLpCountUnit(row.customerOrders)}（前確待ち${formatLpCountUnit(registered?.preconfirmWaiting)}／前確NG${formatLpCountUnit(ng)}／前確OK${formatLpCountUnit(ok)}）`,
-    `前確OK率：${formatLpRate(ok != null && ng != null && ok + ng > 0 ? ok / (ok + ng) : null)}`,
+    `前確OK率：${formatLpRate(ok != null && row.customerOrders ? ok / row.customerOrders : null)}`,
   );
   if ((funnel?.noRecord ?? 0) > 0) lines.push(`⚠Kintone記録なし：${formatLpCountUnit(funnel!.noRecord)}`);
   return lines.join("\n");
@@ -120,7 +120,7 @@ https://garden-os.net/system/call-metrics
 有効率：${noTelemaCalls ? "-" : rate(summary.effectiveRate)}
 受注数：${count(telema?.acquired)}（前確待ち${count(telema?.waiting)}／前確NG${count(telema?.ng)}／前確OK${count(telema?.ok)}）
 受注率：${formatLpRate(telema && summary.totalEffective ? telema.acquired / summary.totalEffective : null)}
-前確OK率：${formatLpRate(telema && telema.ok + telema.ng > 0 ? telema.ok / (telema.ok + telema.ng) : null)}${metrics?.reportV3?.ranking ?? ""}${metrics?.reportV3?.points ?? ""}${buildLpBlock(metrics)}${metrics?.reportV3?.warnings.length ? `\n\n${metrics.reportV3.warnings.join("\n")}` : ""}
+前確OK率：${formatLpRate(telema && telema.acquired ? telema.ok / telema.acquired : null)}${metrics?.reportV3?.ranking ?? ""}${metrics?.reportV3?.points ?? ""}${buildLpBlock(metrics)}${metrics?.reportV3?.warnings.length ? `\n\n${metrics.reportV3.warnings.join("\n")}` : ""}
 [/info]`;
   return { skipped: false as const, text };
 }
