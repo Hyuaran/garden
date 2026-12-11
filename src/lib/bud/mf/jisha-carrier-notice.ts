@@ -92,11 +92,11 @@ export async function runJishaCarrierNotice(db: SupabaseClient, now = new Date()
       const room = process.env.BUD_JISHA_CARRIER_CHATWORK_ROOM_ID?.trim() || "433894375";
       for (let offset = 0; offset < lines.length; offset += MESSAGE_SIZE) {
         const batch = lines.slice(offset, offset + MESSAGE_SIZE);
-        const message = [
-          "自社キャリア事業の入出金がありました",
+        // Chatwork の枠（タイトルつき）で送る（12/11 東海林さん）。
+        const message = "[info][title]自社キャリア事業の入出金がありました[/title]" + [
           ...batch.map(row => row.line),
           "口座残高：https://garden-os.net/bud/bank",
-        ].join("\n");
+        ].join("\n") + "[/info]";
         await sendMessage(room, message, deadline);
         checked(await db.from("bud_jisha_carrier_notices").insert(
           batch.map(row => ({ mf_transaction_id: row.id, message })),

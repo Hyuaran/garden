@@ -56,6 +56,16 @@ describe("MF route permissions",()=>{
     mocks.sync.mockResolvedValue({ok:false,busy:true,error:"1分以内"});
     expect((await POST()).status).toBe(429);
     expect(mocks.sync).toHaveBeenCalledWith("admin-client","button");
+    expect(mocks.after).not.toHaveBeenCalled();
+  });
+  it("sends the jisha carrier notice after a successful button refresh",async()=>{
+    mocks.after.mockReset(); mocks.notice.mockReset();
+    mocks.access.mockResolvedValue({ok:true,admin:true});
+    mocks.admin.mockReturnValue("admin-client");
+    mocks.sync.mockResolvedValue({ok:true});
+    expect((await POST()).status).toBe(200);
+    await mocks.after.mock.calls[0][0]();
+    expect(mocks.notice).toHaveBeenCalledWith("admin-client");
   });
   it("rejects settings changes from ordinary viewers",async()=>{
     const rpc = vi.fn(); mocks.access.mockResolvedValue({ok:true,admin:false,db:{rpc}});

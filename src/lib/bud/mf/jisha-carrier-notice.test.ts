@@ -118,13 +118,12 @@ describe("自社キャリア事業の送信", () => {
     store.settings.enabled = true;
     await runJishaCarrierNotice(store.db, ten);
     await runJishaCarrierNotice(store.db, ten);
-    expect(messages).toEqual([{ room: "433894375", body: [
-      "自社キャリア事業の入出金がありました",
+    expect(messages).toEqual([{ room: "433894375", body: "[info][title]自社キャリア事業の入出金がありました[/title]" + [
       "【支払】2026/12/10　ペイジェント　売上（クレカ・コンビニ）　1,000円",
       "【入金】2026/12/11　ペイジェント　売上（クレカ・コンビニ）　342,784円",
       "【支払】2026/12/11　税金等　原価（NTT）　375,402円",
       "口座残高：https://garden-os.net/bud/bank",
-    ].join("\n") }]);
+    ].join("\n") + "[/info]" }]);
     expect([...store.sent.keys()]).toEqual(["earlier", "income", "tax"]);
     store.rows.push(transaction("later", { first_seen_at: "2026-12-11T01:15:00.000Z" }));
     await runJishaCarrierNotice(store.db, new Date("2026-12-11T01:30:00Z"));
@@ -153,7 +152,7 @@ describe("自社キャリア事業の送信", () => {
   it("50件ごとに分割する", async () => {
     const store = mockDb(Array.from({ length: 51 }, (_, i) => transaction(String(i))));
     await runJishaCarrierNotice(store.db, ten);
-    expect(messages.map(message => message.body.split("\n").length - 2)).toEqual([50, 1]);
+    expect(messages.map(message => message.body.split("\n").length - 1)).toEqual([50, 1]);
     expect(store.sent.size).toBe(51);
   });
 });
