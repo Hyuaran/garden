@@ -264,11 +264,17 @@ export async function POST(request: Request) {
         throw error;
       }
     } else if (body.action === "attendance") {
-      const [employees, policy] = await Promise.all([roster(), policyFor(db, month)]);
+      const [employees, policy, latest] = await Promise.all([roster(), policyFor(db, month), latestImport(db, month)]);
+      if (!latest) throw new InputError("先に①の管理表を取り込んでください。");
+      // 照らし合わせと勤務時間は、管理表に載っているクルーだけを対象にする（ほかの社員は出さない）。
+      const crew = new Set((await readPeople(db, latest.id)).map(person => person.employee_id).filter(Boolean));
       const data = await readMonthlyAttendance(month, employees, policy.calc.attendanceMinutes,
         (path, timeout) => punchRelay({ method: "GET", path }, viewer.employeeId, false, timeout))
         .catch(error => { throw new InputError(error instanceof Error ? error.message : "勤怠を取り込めませんでした。"); });
-      await write("attendance", data);
+      await write("attendance", { ...data,
+        days: data.days.filter(day => crew.has(day.employee_id)),
+        issues: data.issues.filter(issue => crew.has(issue.employee_id)),
+        notices: data.notices.filter(notice => crew.has(notice.employee_id)) });
     } else if (body.action === "calculate") {
       const meta = await checkedAttendance(db, month);
       const [wages, later, prior] = await Promise.all([
