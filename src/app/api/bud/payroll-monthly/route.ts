@@ -266,7 +266,7 @@ export async function POST(request: Request) {
     } else if (body.action === "attendance") {
       const [employees, policy, latest] = await Promise.all([roster(), policyFor(db, month), latestImport(db, month)]);
       if (!latest) throw new InputError("先に①の管理表を取り込んでください。");
-      // 照らし合わせと勤務時間は、管理表に載っているアルバイトのクルーだけを対象にする
+      // 照らし合わせは、管理表に載っているアルバイトのクルーだけを対象にする
       // （役員・正社員・業務委託や管理表にない社員は出さない。総務のアルバイト給与チェックと同じ範囲）。
       const listed = new Set((await readPeople(db, latest.id)).map(person => person.employee_id).filter(Boolean));
       const crew = new Set(employees.filter(row => listed.has(row.employee_id) && row.employment_type === "アルバイト")
@@ -275,7 +275,8 @@ export async function POST(request: Request) {
         (path, timeout) => punchRelay({ method: "GET", path }, viewer.employeeId, false, timeout))
         .catch(error => { throw new InputError(error instanceof Error ? error.message : "勤怠を取り込めませんでした。"); });
       await write("attendance", { ...data,
-        days: data.days.filter(day => crew.has(day.employee_id)),
+        // 勤務時間は管理表に載っている人すべて（業務委託のクルーも給与計算に使う）。照らし合わせだけアルバイトに絞る。
+        days: data.days.filter(day => listed.has(day.employee_id)),
         issues: data.issues.filter(issue => crew.has(issue.employee_id)),
         notices: data.notices.filter(notice => crew.has(notice.employee_id)) });
     } else if (body.action === "calculate") {
