@@ -7,14 +7,14 @@ type Working = Pick<KotDailyWorking, "employeeKey" | "employeeCode" | "workMinut
   workingMinutes?: number;
   totalWorkingMinutes?: number;
   currentWorkingTime?: number;
-  // KING OF TIME の日別勤怠の実際の項目（分）。労働分＝所定＋所定外＋残業（Root の月次取り込みと同じ足し方）。
+  // KING OF TIME の日別勤怠の実際の項目（分）。労働分＝所定＋所定外。
+  // 残業（overtime）は所定・所定外と重なる別の切り口なので足さない（足すと 11 月の南薗さんが 298h になりアポランの 226h と合わない）。
   assigned?: number;
   unassigned?: number;
-  overtime?: number;
 };
 const kotMinutes = (row: Working) =>
-  [row.assigned, row.unassigned, row.overtime].some(value => typeof value === "number")
-    ? (row.assigned ?? 0) + (row.unassigned ?? 0) + (row.overtime ?? 0) : undefined;
+  [row.assigned, row.unassigned].some(value => typeof value === "number")
+    ? (row.assigned ?? 0) + (row.unassigned ?? 0) : undefined;
 type Roster = { employee_id: string; name: string; kot_employee_id: string | null };
 
 export async function readMonthlyAttendance(month: string, people: Roster[], unit: number,

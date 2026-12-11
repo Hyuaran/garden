@@ -97,9 +97,9 @@ it("日別に労働分を30分で切り捨てる", async () => {
   expect(result.days).toEqual([{ employee_id: "1", work_date: "2027-02-01", work_minutes: 479, rounded_minutes: 450 }]);
 });
 
-it("KING OF TIME の実際の項目（所定＋所定外＋残業）から労働分を出し、項目の無い日は 0 分", async () => {
+it("KING OF TIME の実際の項目（所定＋所定外。残業は重なるので足さない）から労働分を出し、項目の無い日は 0 分", async () => {
   const relay = vi.fn(async (path: string) => path.startsWith("/employees") ? [{ key: "key", code: "code" }] :
-    { date: path.slice(-10), dailyWorkings: path.endsWith("-01") ? [{ employeeKey: "key", assigned: 420, unassigned: 50, overtime: 9 }]
+    { date: path.slice(-10), dailyWorkings: path.endsWith("-01") ? [{ employeeKey: "key", assigned: 420, unassigned: 59, overtime: 59 }]
       : path.endsWith("-02") ? [{ employeeKey: "key" }] : [] });
   const result = await readMonthlyAttendance("2027-02-01", [{ name: "試験", employee_id: "1", kot_employee_id: "code" }], 30, relay);
   expect(result.days).toEqual([
