@@ -5,6 +5,7 @@ import DataTable, { type DataColumn } from "@/app/system/_components/DataTable/D
 import Modal from "@/app/system/_components/Modal/Modal";
 import { yen } from "@/lib/bud/crew-policy";
 import { roles, type State, type Result } from "@/lib/bud/payroll-monthly";
+import { attendanceIssueMessage, type AttendanceIssue, type AttendanceNotice } from "@/lib/bud/payroll-monthly/attendance-check";
 import PayrollChrome, { type TabProps } from "./PayrollChrome";
 import styles from "./payroll-estimate.module.css";
 
@@ -13,7 +14,8 @@ type Baseline = { employee_id: string; name: string; state: State; confirmed_at:
 type Data = {
   month: string; months: string[]; manager: boolean; results: Row[];
   latest?: { file_name: string; imported_at: string; importer_name: string; attempt: number; warnings: string[] };
-  current?: { attendance_at: string | null; attendance_warnings: string[]; calculated_at: string | null; needs_calculation: boolean };
+  current?: { attendance_at: string | null; attendance_warnings: string[]; calculated_at: string | null; needs_calculation: boolean;
+    attendance_issues: AttendanceIssue[] | null; attendance_notices: AttendanceNotice[] };
   baselines?: Baseline[];
   previousCount?: number;
   startingPointsReady?: boolean;
@@ -57,6 +59,26 @@ const resultColumns = [
   numericColumn("timeEfficiency", "時間効率", 2), numericColumn("tossEfficiency", "トス効率", 2), numericColumn("sales", "成約", 1),
   { id: "marks", label: "印", type: "text", align: "mark", value: (row: Row) => row.values.marks.join("・") },
 ] satisfies DataColumn<Row>[];
+const attendanceDate = (date: string) => date.slice(5).replace("-", "/");
+const attendanceColumns: DataColumn<AttendanceIssue>[] = [
+  { id: "name", label: "氏名", type: "text", value: row => row.name },
+  { id: "date", label: "日付", type: "date", value: row => row.date, render: row => attendanceDate(row.date) },
+  { id: "shift", label: "シフト", type: "text", align: "fixed", value: row => row.shift },
+  { id: "clockIn", label: "出勤", type: "text", align: "fixed", value: row => row.clockIn },
+  { id: "clockOut", label: "退勤", type: "text", align: "fixed", value: row => row.clockOut },
+  { id: "reason", label: "内容", type: "text", value: row => row.reason },
+];
+
+function paidLeaveByPerson(notices: AttendanceNotice[]) {
+  const people = new Map<string, { name: string; dates: string[] }>();
+  for (const notice of [...notices].sort((a, b) => a.date.localeCompare(b.date))) {
+    const person = people.get(notice.employee_id) ?? { name: notice.name, dates: [] };
+    const hours = notice.hours === undefined ? "" : `（${notice.hours.toLocaleString("ja-JP")}時間）`;
+    person.dates.push(attendanceDate(notice.date) + hours);
+    people.set(notice.employee_id, person);
+  }
+  return people;
+}
 const diffLabel = ({ label, sheet, garden }: NonNullable<Row["differences"]>[number]) => {
   const format = (value: string | number | null) => label === "時給" && typeof value === "number" ? yen(value) : value ?? "—";
   return `${label} 管理表 ${format(sheet)}／Garden ${format(garden)}`;
@@ -122,7 +144,11 @@ export default function MonthlyPayroll({ select }: TabProps) {
   }
 
   const changed = data?.manager ? data.results.filter(row => row.differences?.length) : [];
+  const attendanceIssues = data?.current?.attendance_issues ?? [];
+  const blocked = attendanceIssues.length > 0;
+  const paidLeave = paidLeaveByPerson(data?.current?.attendance_notices ?? []);
   const warning = [...(data?.latest?.warnings ?? []), ...(data?.current?.attendance_warnings ?? [])];
+  if (blocked) warning.push(attendanceIssueMessage(attendanceIssues.length));
   const confirmed = baselines.length > 0 && baselines.every(row => row.confirmed_at)
     ? baselines.map(row => row.confirmed_at!).sort().at(-1) : null;
   const columns: DataColumn<Baseline>[] = [
@@ -169,14 +195,24 @@ export default function MonthlyPayroll({ select }: TabProps) {
           <strong>勤怠</strong><span>KING OF TIME　{monthLabel(data.month)}（{timestamp(data.current?.attendance_at)}）</span>
           <button type="button" disabled={Boolean(busy)} onClick={() => void run("attendance")}>{controls.attendance}</button>
         </li>
+        {(data.current?.attendance_at || blocked || paidLeave.size > 0) && <li>
+          {blocked ? <div className={`${styles.table} ${styles.monthlyTable}`}>
+            <p>勤怠に確認が必要なところは {attendanceIssues.length} 件あります。修正するまで出発点・計算に進めません。</p>
+            <DataTable rows={attendanceIssues} columns={attendanceColumns} searchable={false}
+              rowKey={row => `${row.employee_id}:${row.date}:${row.reason}`} defaultSort={{ id: "date", direction: "asc" }} />
+          </div> : data.current?.attendance_issues ? <p>勤怠の照らし合わせ：確認が必要なところはありません</p>
+            : <p>スケジュールと打刻を照らし合わせるには、［勤怠を取り込む］を押してください。</p>}
+          {paidLeave.size > 0 && <p>有休：{[...paidLeave.values()].map(person => `${person.name}　${person.dates.join("・")}`).join("、")}
+            （有休手当は給与に手で足してください）</p>}
+        </li>}
         <li className={styles.line}>
           <strong>出発点</strong><span>{confirmed ? `確定済み（${timestamp(confirmed)}）` :
             baselines.length ? "未確定" : data.previousCount ? "前月の状態あり" : "未作成"}</span>
-          <button type="button" disabled={Boolean(busy)} onClick={() => setShowBaselines(!showBaselines)}>
+          <button type="button" disabled={Boolean(busy || blocked)} onClick={() => setShowBaselines(!showBaselines)}>
             {showBaselines ? "出発点を閉じる" : "出発点を見る"}
           </button>
         </li>
-        {showBaselines && <li className={`${styles.table} ${styles.monthlyTable}`}>
+        {showBaselines && !blocked && <li className={`${styles.table} ${styles.monthlyTable}`}>
           <div className={styles.line}>
             <button type="button" disabled={Boolean(busy || !data.latest)} onClick={() => void run("draft")}>{controls.draft}</button>
             <button type="button" disabled={Boolean(busy || !baselines.some(row => !row.confirmed_at))} onClick={() => void run("confirm")}>{controls.confirm}</button>
@@ -188,7 +224,7 @@ export default function MonthlyPayroll({ select }: TabProps) {
         <li className={styles.line}>
           <strong>計算</strong><span>{timestamp(data.current?.calculated_at)}
             {data.current?.calculated_at && data.current.needs_calculation && "（入力更新あり・再計算待ち）"}</span>
-          <button type="button" disabled={Boolean(busy || !data.latest || !data.current?.attendance_at || !data.startingPointsReady)}
+          <button type="button" disabled={Boolean(busy || blocked || !data.latest || !data.current?.attendance_at || !data.startingPointsReady)}
             onClick={() => void run("calculate")}>{controls.calculate}</button>
         </li>
       </ol>}

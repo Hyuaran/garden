@@ -10,6 +10,7 @@ import { aporanFor, calculatePerson, makeDraft, roles, shiftMonth, skipAporan,
   type Day, type ImportedPerson, type MonthlyOptions, type State } from "@/lib/bud/payroll-monthly";
 import { readClosingWorkbook } from "@/lib/bud/payroll-monthly/workbook";
 import { readMonthlyAttendance } from "@/lib/bud/payroll-monthly/attendance";
+import { attendanceIssueMessage, type AttendanceIssue, type AttendanceNotice } from "@/lib/bud/payroll-monthly/attendance-check";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 export const maxDuration = 300;
@@ -17,6 +18,7 @@ type Db = ReturnType<typeof getSupabaseAdmin>;
 type Import = { id: string; file_name: string; imported_at: string; importer_name: string; attempt: number; warnings: string[] };
 type Month = {
   month: string; attendance_at: string | null; attendance_warnings: string[];
+  attendance_issues: AttendanceIssue[] | null; attendance_notices: AttendanceNotice[];
   calculated_at: string | null; needs_calculation: boolean;
 };
 type SavedState = { employee_id: string; state: State; confirmed_at: string | null };
@@ -59,6 +61,13 @@ async function readPeople(db: Db, id: string) {
 
 async function monthStatus(db: Db, month: string) {
   return checked(await db.from("bud_payroll_months").select("*").eq("month", month).maybeSingle()) as Month | null;
+}
+
+async function checkedAttendance(db: Db, month: string) {
+  const status = await monthStatus(db, month);
+  const count = status?.attendance_issues?.length ?? 0;
+  if (count) throw new InputError(attendanceIssueMessage(count));
+  return status;
 }
 
 async function policyFor(db: Db, month: string): Promise<Policy> {
@@ -123,9 +132,9 @@ export async function GET(request: Request) {
   }
 }
 
-async function calculateMonth(db: Db, month: string, previous: SavedState[], wages: BaseWage[]) {
-  const [meta, latest, policy, baseline, days] = await Promise.all([
-    monthStatus(db, month), latestImport(db, month), policyFor(db, month), readStates(db, month, "baseline"),
+async function calculateMonth(db: Db, month: string, previous: SavedState[], wages: BaseWage[], meta: Month | null) {
+  const [latest, policy, baseline, days] = await Promise.all([
+    latestImport(db, month), policyFor(db, month), readStates(db, month, "baseline"),
     all<Day>((from, to) => db.from("bud_payroll_attendance_days").select("employee_id,work_date,work_minutes,rounded_minutes")
       .eq("month", month).order("work_date").order("employee_id").range(from, to)),
   ]);
@@ -220,6 +229,7 @@ export async function POST(request: Request) {
         .catch(error => { throw new InputError(error instanceof Error ? error.message : "勤怠を取り込めませんでした。"); });
       await write("attendance", data);
     } else if (body.action === "calculate") {
+      const meta = await checkedAttendance(db, month);
       const [wages, later, prior] = await Promise.all([
         all<BaseWage>((from, to) => db.from("bud_crew_base_wages").select("effective_from,amount").order("effective_from").range(from, to)),
         all<{ month: string }>((from, to) => db.from("bud_payroll_months").select("month").not("calculated_at", "is", null)
@@ -230,14 +240,15 @@ export async function POST(request: Request) {
       if (previousMonth?.needs_calculation && previousMonth.calculated_at) {
         throw new InputError("前の実績月で入力が更新されています。先に前の実績月を計算してください。");
       }
-      const batches = [await calculateMonth(db, month, prior, wages)];
+      const batches = [await calculateMonth(db, month, prior, wages, meta)];
       for (const next of later) {
         const last = batches.at(-1)!;
         if (next.month !== shiftMonth(last.month, 1)) break;
-        batches.push(await calculateMonth(db, next.month, last.states, wages));
+        batches.push(await calculateMonth(db, next.month, last.states, wages, await checkedAttendance(db, next.month)));
       }
       await write("calculate", batches);
     } else if (["draft", "edit", "confirm"].includes(body.action)) {
+      if (body.action !== "edit") await checkedAttendance(db, month);
       const [latest, policy, previous, baseline] = await Promise.all([
         latestImport(db, month), policyFor(db, month), readStates(db, shiftMonth(month, -1), "result"), readStates(db, month, "baseline"),
       ]);

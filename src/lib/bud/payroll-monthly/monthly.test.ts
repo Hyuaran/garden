@@ -90,15 +90,17 @@ describe("月ごとの状態", () => {
 });
 
 it("スケジュールの勤務時間（出勤予定〜退勤予定−休憩予定）を1回の問い合わせで読み、日別に30分で切り捨てる", async () => {
-  const relay = vi.fn(async (path: string) => path.startsWith("/employees") ? [{ key: "key", code: "code" }] : [
+  const relay = vi.fn(async (path: string) => path.startsWith("/employees") ? [{ key: "key", code: "code" }] :
+    path.startsWith("/daily-workings/") ? [] : [
     { date: "2027-02-01", dailySchedules: [{ employeeKey: "key", clockInSchedule: "2027-02-01T10:00+09:00",
       clockOutSchedule: "2027-02-01T21:00+09:00", startEndBreakSchedule: [{ start: "2027-02-01T13:00+09:00", end: "2027-02-01T14:00+09:00" }] }] },
     { date: "2027-02-02", dailySchedules: [{ employeeKey: "key", clockInSchedule: "2027-02-02T18:00+09:00", clockOutSchedule: "2027-02-02T21:20+09:00" }] },
     { date: "2027-02-03", dailySchedules: [{ employeeKey: "key" }] },
   ]);
   const result = await readMonthlyAttendance("2027-02-01", [{ name: "試験", employee_id: "1", kot_employee_id: "code" }], 30, relay);
-  expect(relay).toHaveBeenCalledTimes(2);
-  expect(relay).toHaveBeenLastCalledWith("/daily-schedules?start=2027-02-01&end=2027-02-28", expect.any(Number));
+  expect(relay).toHaveBeenCalledTimes(3);
+  expect(relay).toHaveBeenNthCalledWith(2, "/daily-schedules?start=2027-02-01&end=2027-02-28", expect.any(Number));
+  expect(relay).toHaveBeenNthCalledWith(3, "/daily-workings/timerecord?start=2027-02-01&end=2027-02-28", expect.any(Number));
   expect(result.days).toEqual([
     { employee_id: "1", work_date: "2027-02-01", work_minutes: 600, rounded_minutes: 600 },
     { employee_id: "1", work_date: "2027-02-02", work_minutes: 200, rounded_minutes: 180 },
