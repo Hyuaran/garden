@@ -1,0 +1,68 @@
+.dropZone {
+  --drop: #f7f8fa;
+  --drop-line: #aab8c8;
+  --drop-ink: #17212e;
+  --drop-muted: #718096;
+  --drop-soft: #e9f7f6;
+  --drop-teal-dark: #0b7e7a;
+  --drop-navy: #10233f;
+  display: flex;
+  min-height: 220px;
+  min-width: 0;
+  box-sizing: border-box;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 22px;
+  border: 2px dashed var(--drop-line);
+  border-radius: 18px;
+  background: var(--drop);
+  color: var(--drop-ink);
+  cursor: pointer;
+  transition: .18s ease;
+}
+:global(.dark) .dropZone, :global([data-theme="dark"]) .dropZone {
+  --drop: #0f1e30;
+  --drop-line: #5a6b80;
+  --drop-ink: #edf4fb;
+  --drop-muted: #b7c5d4;
+  --drop-soft: #183b48;
+  --drop-teal-dark: #9ce5e1;
+  --drop-navy: #c8d6ea;
+}
+.dropZone:hover, .active {
+  border-color: #0ea5a0;
+  background: var(--drop-soft);
+  box-shadow: inset 0 0 0 2px rgba(14, 165, 160, .08);
+}
+.excel { width: 68px; height: 80px; fill: none; stroke: #7c8999; stroke-width: 4; stroke-linejoin: round; }
+.excel path:nth-child(2) { stroke: var(--drop-teal-dark); }
+.notes { display: grid; gap: 3px; color: var(--drop-muted); font-size: .78rem; text-align: center; }
+.upload {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 11px 20px;
+  border: 0;
+  border-radius: 10px;
+  background: #0ea5a0;
+  color: #fff;
+  font-weight: 800;
+  box-shadow: 0 5px 12px rgba(14, 165, 160, .2);
+}
+.upload svg { width: 18px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.selected { display: grid; gap: 12px; max-width: 100%; text-align: center; }
+.selected strong { color: var(--drop-navy); font-size: 1.05rem; overflow-wrap: anywhere; }
+.selected button { border: 0; background: transparent; color: var(--drop-teal-dark); font-weight: 800; text-decoration: underline; }
+.compact {
+  padding: .25rem .55rem;
+  border: 1px solid var(--line, GrayText);
+  border-radius: .45rem;
+  background: var(--card, Canvas);
+  color: var(--ink, CanvasText);
+  font-size: .875rem;
+}
+.error { color: var(--danger, #c43d43); margin: 9px 0 0; font-weight: 700; }
+:global(.dark) .error, :global([data-theme="dark"]) .error { color: var(--danger, #ffabb0); }

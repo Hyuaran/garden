@@ -81,10 +81,9 @@ export default function CrewPolicy({ select }: TabProps) {
   const version = data ? data.versions.find(item => item.id === selected) ?? policyVersionOn(data.versions, data.today) : null;
   const lastUpdate = data ? [...data.versions, ...data.wages].map(row => row.created_at).sort().at(-1) : null;
   return <PayrollChrome active="policy" select={select} date={lastUpdate} refresh={refresh}
-    busy={pending === "read"} disabled={Boolean(pending || editor)}>
+    busy={pending === "read"} disabled={Boolean(pending || editor)} status={pending === "read" ? "読み込んでいます…" : undefined}>
     <div className={policyStyles.panel}>
       {error && <p className={styles.error} role="alert">{error}</p>}
-      {!data && pending === "read" && <p role="status">読み込んでいます。</p>}
       {data && <>
         <label className={`${styles.line} ${policyStyles.version}`}>版
           <select value={version?.id ?? ""} onChange={event => setSelected(event.target.value)}>

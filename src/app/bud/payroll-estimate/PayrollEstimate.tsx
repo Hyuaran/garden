@@ -34,10 +34,10 @@ function readEstimate(month?: string, signal?: AbortSignal) {
 type Editor = { person?: string; original: Record<string, string> };
 
 export default function PayrollEstimate() {
-  const [tab, select] = useUrlTab<PayrollTab>("monthly", key => key === "monthly" || key === "estimate" || key === "policy");
+  const [tab, select] = useUrlTab<PayrollTab>("monthly", key => key === "monthly" || key === "history" || key === "estimate" || key === "policy");
   if (tab === "policy") return <CrewPolicy select={select} />;
   if (tab === "estimate") return <EstimatePanel select={select} />;
-  return <MonthlyPayroll select={select} />;
+  return <MonthlyPayroll key={tab} select={select} history={tab === "history"} />;
 }
 
 function EstimatePanel({ select }: TabProps) {
@@ -133,9 +133,8 @@ function EstimatePanel({ select }: TabProps) {
   const months = data ? [...new Set([...data.months, data.month])].sort().reverse() : [];
 
   return <PayrollChrome active="estimate" select={select} date={data?.calculatedAt} refresh={() => void reload(data?.month)}
-    busy={pending === "read"} disabled={Boolean(pending || editor)}>
+    busy={pending === "read"} disabled={Boolean(pending || editor)} status={pending === "read" ? "読み込んでいます…" : undefined}>
     {error && <p className={styles.error} role="alert">{error}</p>}
-    {!data && pending === "read" && <p role="status">読み込んでいます。</p>}
     {data && <>
       <div className={styles.line}>
         <select aria-label="対象月" value={data.month} disabled={Boolean(pending || editor)}

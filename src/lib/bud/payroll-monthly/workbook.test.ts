@@ -38,8 +38,9 @@ it("両側のアポラン、日別対象月、訪問販売、名簿と役職の�
   houhan.getCell("C2").value = "個人評価\n実績";
   houhan.getCell("D2").value = { formula: "1+2", result: 3 };
 
-  const parse = async () => readClosingWorkbook(Buffer.from(await workbook.xlsx.writeBuffer()), month,
-    [{ name: "試験　花子", employee_id: "EMP-1" }], localPointMasters());
+  const activeEmployee = { name: "試験　花子", employee_id: "EMP-1", is_active: true, termination_date: null };
+  const parse = async (employees = [activeEmployee] as Parameters<typeof readClosingWorkbook>[2]) =>
+    readClosingWorkbook(Buffer.from(await workbook.xlsx.writeBuffer()), month, employees, localPointMasters());
   const result = await parse();
   expect(result.warnings).toEqual(["名簿に無い氏名：名簿外", missingRoles]);
   expect(result.people[0]).toMatchObject({ employee_id: "EMP-1", telema: 1.2, credit: 0.4 });
@@ -50,6 +51,13 @@ it("両側のアポラン、日別対象月、訪問販売、名簿と役職の�
   const withRoles = await parse();
   expect(withRoles.people[0].role).toBe("トス/クローザー");
   expect(withRoles.warnings).toContain("役職を確認：名簿外（部長）");
+  const former = { ...activeEmployee, employee_id: "EMP-2", is_active: false, termination_date: "2026-12-01" };
+  const unique = await parse([former, activeEmployee]);
+  expect(unique.people[0].employee_id).toBe("EMP-1");
+  expect(unique.warnings).not.toContain("名簿に同姓同名があります：試験 花子");
+  const duplicate = await parse([{ ...former, termination_date: "2026-12-02" }, activeEmployee]);
+  expect(duplicate.people[0].employee_id).toBeNull();
+  expect(duplicate.warnings).toContain("名簿に同姓同名があります：試験 花子");
 });
 
 it.skipIf(!existsSync(sample))("見本のアポランと付与ポイントを人ごとに照合する", async () => {

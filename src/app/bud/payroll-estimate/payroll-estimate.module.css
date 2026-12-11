@@ -26,17 +26,22 @@
 .modal :global(.garden-modal-body) { scrollbar-width: none; }
 .modal .primary { background: var(--teal-strong, #087b75); color: white; }
 .payrollSteps { list-style: none; padding: 0; counter-reset: payroll-step; }
-.payrollSteps > li.line { counter-increment: payroll-step; }
-.payrollSteps > li.line::before { content: counter(payroll-step); border: 1px solid currentColor; border-radius: 50%; width: 1.4rem; text-align: center; }
-.payrollSteps > li.line > :first-child { margin-inline-end: 0; }
-.payrollSteps > li.line > span { overflow-wrap: anywhere; }
-.monthlyStatus::before {
-  content: ""; display: inline-block; width: .85rem; height: .85rem; margin-inline-end: .45rem;
-  border: 2px solid currentColor; border-inline-end-color: transparent; border-radius: 50%;
-  animation: payrollSpin .8s linear infinite;
+.payrollSteps > li.line, .uploadHeading { counter-increment: payroll-step; }
+.payrollSteps > li.line::before, .uploadHeading::before {
+  content: counter(payroll-step);
+  flex: 0 0 1.4rem;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  text-align: center;
 }
-@keyframes payrollSpin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .monthlyStatus::before { animation: none; } }
+.payrollSteps > li.line > :first-child, .uploadHeading > :first-child { margin-inline-end: 0; }
+.payrollSteps > li.line > span, .uploadHeading > span { min-width: 0; overflow-wrap: anywhere; }
+.importedWorkbook { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-block: .75rem; }
+.importedWorkbook .uploadHeading { margin: 0; }
+.importedWorkbook p { flex-basis: 100%; }
+.statusSlot { min-height: 1.5rem; font-size: .875rem; color: var(--sub, inherit); }
+.calculationSummary { gap: .4rem .75rem; }
+.historyHeading { margin: 1rem 0 .5rem; font-size: 1rem; }
 .fields input[type="checkbox"] { width: auto; min-height: auto; }
 .monthlyTable { min-width: 0; }
 .monthlyTable td:first-child { z-index: 1; }

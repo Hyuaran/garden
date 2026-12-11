@@ -3,16 +3,21 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import DataTable, { type DataColumn } from "@/app/system/_components/DataTable/DataTable";
 import Modal from "@/app/system/_components/Modal/Modal";
+import UploadDropZone from "@/app/system/_components/UploadDropZone/UploadDropZone";
 import { yen } from "@/lib/bud/crew-policy";
 import { roles, type State, type Result } from "@/lib/bud/payroll-monthly";
 import { attendanceIssueMessage, type AttendanceIssue, type AttendanceNotice } from "@/lib/bud/payroll-monthly/attendance-check";
+import { payrollMultipartLimit, payrollWorkbookAccept, payrollWorkbookLimit } from "@/lib/bud/payroll-monthly/upload";
 import PayrollChrome, { type TabProps } from "./PayrollChrome";
 import styles from "./payroll-estimate.module.css";
 
-type Row = { employee_id: string; values: Result["values"]; calculated_at?: string } & Partial<Omit<Result, "values">>;
+type Row = { employee_id: string; values: Result["values"] } & Partial<Omit<Result, "values">>;
 type Baseline = { employee_id: string; name: string; state: State; confirmed_at: string | null };
+type HistoryRow = { month: string; headcount: number; points: number; wage: number | null; calculated_at: string };
 type Data = {
-  month: string; months: string[]; manager: boolean; results: Row[];
+  month: string | null; months?: string[]; manager: boolean; results: Row[];
+  history?: HistoryRow[];
+  calculated_at?: string | null;
   latest?: { file_name: string; imported_at: string; importer_name: string; attempt: number; warnings: string[] };
   current?: { attendance_at: string | null; attendance_warnings: string[]; calculated_at: string | null; needs_calculation: boolean;
     attendance_issues: AttendanceIssue[] | null; attendance_notices: AttendanceNotice[] };
@@ -29,7 +34,7 @@ const timestamp = (value?: string | null) => value ? new Intl.DateTimeFormat("ja
 const monthLabel = (value: string) => `${value.slice(0, 4)}年${Number(value.slice(5, 7))}月`;
 const errorText = (error: unknown) => error instanceof Error ? error.message : "操作を完了できませんでした。";
 const controls = {
-  import: "管理表を取り込む", attendance: "勤怠を取り込む", draft: "出発点の下書きを作る",
+  attendance: "勤怠を取り込む", draft: "出発点の下書きを作る",
   confirm: "出発点を確定する", calculate: "計算する",
 };
 const progress: Record<string, string> = {
@@ -42,6 +47,26 @@ async function request(url: string, options?: RequestInit) {
   const data = await response.json().catch(() => null);
   if (!response.ok || !data) throw new Error(data?.error ?? "給与計算の操作を完了できませんでした。");
   return data;
+}
+
+function post(body: Record<string, unknown> | FormData) {
+  return request(endpoint, body instanceof FormData ? { method: "POST", body } : {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+}
+
+async function importWorkbook(file: File, month: string) {
+  if (file.size <= payrollMultipartLimit) {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("month", month);
+    await post(form);
+    return;
+  }
+  const { id, url, contentType } = await post({ action: "prepare-import", month, file_name: file.name, size: file.size });
+  const uploaded = await fetch(url, { method: "PUT", headers: { "Content-Type": contentType, "x-upsert": "false" }, body: file });
+  if (!uploaded.ok) throw new Error("管理表をアップロードできませんでした。");
+  await post({ action: "import", month, file_name: file.name, id });
 }
 
 function textColumn(id: keyof Result["values"], label: string, align?: DataColumn<Row>["align"]): DataColumn<Row> {
@@ -59,6 +84,15 @@ const resultColumns = [
   numericColumn("timeEfficiency", "時間効率", 2), numericColumn("tossEfficiency", "トス効率", 2), numericColumn("sales", "成約", 1),
   { id: "marks", label: "印", type: "text", align: "mark", value: (row: Row) => row.values.marks.join("・") },
 ] satisfies DataColumn<Row>[];
+const historyColumns: DataColumn<HistoryRow>[] = [
+  { id: "month", label: "年月", type: "date", value: row => row.month, render: row => monthLabel(row.month) },
+  { id: "headcount", label: "人数", type: "number", align: "number", value: row => row.headcount },
+  { id: "points", label: "付与Pの合計", type: "number", align: "number", value: row => row.points,
+    render: row => row.points.toLocaleString("ja-JP", { maximumFractionDigits: 2 }) },
+  { id: "wage", label: "時給の平均", type: "number", align: "number", value: row => row.wage ?? "",
+    render: row => row.wage === null ? "—" : yen(Math.round(row.wage)) },
+  { id: "calculated", label: "計算日時", type: "date", value: row => row.calculated_at, render: row => timestamp(row.calculated_at) },
+];
 const attendanceDate = (date: string) => date.slice(5).replace("-", "/");
 const attendanceColumns: DataColumn<AttendanceIssue>[] = [
   { id: "name", label: "氏名", type: "text", value: row => row.name },
@@ -84,20 +118,23 @@ const diffLabel = ({ label, sheet, garden }: NonNullable<Row["differences"]>[num
   return `${label} 管理表 ${format(sheet)}／Garden ${format(garden)}`;
 };
 
-export default function MonthlyPayroll({ select }: TabProps) {
+export default function MonthlyPayroll({ select, history = false }: TabProps & { history?: boolean }) {
   const [data, setData] = useState<Data | null>(null);
   const [busy, setBusy] = useState<string | null>("read");
   const [showBaselines, setShowBaselines] = useState(false);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [error, setError] = useState("");
+  const [chosen, setChosen] = useState<File | null>(null);
+  const [openCalculation, setOpenCalculation] = useState<string | null>(null);
   const inProgress = useRef(false);
-  const fileInput = useRef<HTMLInputElement>(null);
+  const readEndpoint = history ? endpoint + "?history=1" : endpoint;
+  const selectedMonth = data?.month ?? undefined;
   const baselines = data?.baselines ?? [];
   const ranks = data?.ranks ?? [];
 
   useEffect(() => {
     const abort = new AbortController();
-    void request(endpoint, { signal: abort.signal }).then(value => {
+    void request(readEndpoint, { signal: abort.signal }).then(value => {
       if (!abort.signal.aborted) setData(value);
     }).catch(reason => {
       if (!abort.signal.aborted) setError(errorText(reason));
@@ -105,24 +142,28 @@ export default function MonthlyPayroll({ select }: TabProps) {
       if (!abort.signal.aborted) setBusy(null);
     });
     return () => abort.abort();
-  }, []);
+  }, [readEndpoint]);
 
-  async function run(action: string, month = data?.month, input?: FormData | Record<string, unknown>) {
+  async function run(action: string, month = selectedMonth, input?: File | Record<string, unknown>) {
     if (busy || inProgress.current) return;
     inProgress.current = true;
     setBusy(action);
     setError("");
     try {
       if (action !== "read") {
-        await request(endpoint, input instanceof FormData ? { method: "POST", body: input } : {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action, month, ...input }),
-        });
+        if (input instanceof File && month) await importWorkbook(input, month);
+        else await post({ action, month, ...input });
         if (action === "edit") setEditor(null);
         if (action === "draft") setShowBaselines(true);
       }
-      const next: Data = await request(endpoint + (month ? "?month=" + encodeURIComponent(month) : ""));
-      if (data?.month !== next.month) setShowBaselines(false);
+      const next: Data = await request(readEndpoint + (month ? (history ? "&" : "?") + "month=" + encodeURIComponent(month) : ""));
+      if (data?.month !== next.month) {
+        setShowBaselines(false);
+        setOpenCalculation(null);
+      }
+      if (action === "import" || data?.month !== next.month) {
+        setChosen(null);
+      }
       setData(next);
     } catch (reason) {
       setError(errorText(reason));
@@ -136,14 +177,18 @@ export default function MonthlyPayroll({ select }: TabProps) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const since = String(form.get("closerSince") ?? "");
-    void run("edit", data?.month, { employee_id: baseline.employee_id, state: {
+    void run("edit", selectedMonth, { employee_id: baseline.employee_id, state: {
       rank: form.get("rank"), wage: Number(form.get("wage")), role: form.get("role"),
       closerCount: Number(form.get("closerCount")), closerSince: since ? since + "-01" : null,
       training: form.has("training"), trainingHours: Number(form.get("trainingHours")),
     } });
   }
 
-  const changed = data?.manager ? data.results.filter(row => row.differences?.length) : [];
+  const calculatedAt = data?.current?.calculated_at ?? data?.calculated_at;
+  const calculationKey = calculatedAt ? `${data?.month}:${calculatedAt}` : null;
+  const collapsible = Boolean(calculationKey && !data?.current?.needs_calculation);
+  const stepsOpen = !collapsible || openCalculation === calculationKey;
+  const changed = !history && calculatedAt && data?.manager ? data.results.filter(row => row.differences?.length) : [];
   const attendanceIssues = data?.current?.attendance_issues ?? [];
   const blocked = attendanceIssues.length > 0;
   const paidLeave = paidLeaveByPerson(data?.current?.attendance_notices ?? []);
@@ -159,40 +204,49 @@ export default function MonthlyPayroll({ select }: TabProps) {
     { id: "confirmed", label: "状態", type: "text", align: "mark",
       value: row => [row.confirmed_at ? "確定済み" : "未確定", row.state.inferred ? "役職は推定" : ""].filter(Boolean).join("・") },
   ];
-  return <PayrollChrome active="monthly" select={select} date={data?.current?.calculated_at ?? data?.results[0]?.calculated_at}
-    refresh={() => void run("read")} busy={Boolean(busy)} disabled={Boolean(editor)}>
+  return <PayrollChrome active={history ? "history" : "monthly"} select={select} date={calculatedAt ?? data?.history?.[0]?.calculated_at}
+    refresh={() => void run("read")} busy={Boolean(busy)} disabled={Boolean(editor)} status={busy ? progress[busy] + "…" : undefined}>
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {warning.length > 0 && <ul role="alert" className={styles.error}>{[...new Set(warning)].map(message => <li key={message}>{message}</li>)}</ul>}
     {changed.length > 0 && <details open className={styles.error}>
       <summary>アポランと違う人が {changed.length} 人います</summary>
       <ul>{changed.map(row => <li key={row.employee_id}>{row.values.name}　{row.differences!.map(diffLabel).join("、")}</li>)}</ul>
     </details>}
-    {busy && <p role="status" className={styles.monthlyStatus}>{progress[busy]}…</p>}
-    {data && <>
+    {data && history && <div className={`${styles.table} ${styles.monthlyTable}`}>
+      <DataTable rows={data.history ?? []} columns={historyColumns} rowKey={row => row.month} searchable={false}
+        defaultSort={{ id: "month", direction: "desc" }} emptyText="計算済みの月はありません。"
+        selectedKey={selectedMonth} rowClickable={() => !busy} onRowClick={row => void run("read", row.month)} />
+    </div>}
+    {data && selectedMonth && !history && <>
       <div className={styles.line}>
-        <label>実績月 <select aria-label="実績月" disabled={Boolean(busy)} value={data.month} onChange={event => void run("read", event.target.value)}>
-          {data.months.map(month => <option key={month} value={month}>{monthLabel(month)}</option>)}
+        <label>実績月 <select aria-label="実績月" disabled={Boolean(busy)} value={selectedMonth} onChange={event => void run("read", event.target.value)}>
+          {data.months?.map(month => <option key={month} value={month}>{monthLabel(month)}</option>)}
         </select></label>
-        {data.manager && <input aria-label="別の実績月" type="month" disabled={Boolean(busy)} value={data.month.slice(0, 7)}
+        {data.manager && <input aria-label="別の実績月" type="month" disabled={Boolean(busy)} value={selectedMonth.slice(0, 7)}
           onChange={event => { if (event.target.value) void run("read", event.target.value + "-01"); }} />}
       </div>
-      {data.manager && <ol className={styles.payrollSteps}>
-        <li className={styles.line}>
-          <strong>管理表</strong><span>{data.latest
-            ? `${data.latest.file_name}（${data.latest.attempt}回目・${timestamp(data.latest.imported_at)} ${data.latest.importer_name}）` : "未取り込み"}</span>
-          <input ref={fileInput} hidden type="file" accept=".xlsm" onChange={event => {
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            if (!file) return;
-            const form = new FormData();
-            form.append("file", file);
-            form.append("month", data.month);
-            void run("import", data.month, form);
-          }} />
-          <button type="button" disabled={Boolean(busy)} onClick={() => fileInput.current?.click()}>{controls.import}</button>
+      {data.manager && collapsible && <div className={`${styles.line} ${styles.calculationSummary}`}>
+        <strong>計算の手順（管理表・勤怠・出発点・計算）</strong>
+        <span>{timestamp(calculatedAt)} 計算済み</span>
+        <button type="button" aria-expanded={stepsOpen} aria-controls="payroll-calculation-steps"
+          onClick={() => setOpenCalculation(stepsOpen ? null : calculationKey)}>{stepsOpen ? "たたむ" : "開く"}</button>
+      </div>}
+      {data.manager && <ol id="payroll-calculation-steps" className={styles.payrollSteps} hidden={!stepsOpen}>
+        {stepsOpen && <><li className={data.latest ? styles.importedWorkbook : undefined}>
+          <div className={`${styles.line} ${styles.uploadHeading}`}>
+            <strong>管理表</strong>{data.latest && <span>
+              {`${data.latest.file_name}（${data.latest.attempt}回目・${timestamp(data.latest.imported_at)}・${data.latest.importer_name}）`}
+            </span>}
+          </div>
+          <UploadDropZone accept={payrollWorkbookAccept} notes={["Excel（.xlsm・.xlsx）", "20MBまで"]}
+            label={data.latest ? "取り込み直す" : "管理表をアップロード"} compact={Boolean(data.latest)}
+            maxBytes={payrollWorkbookLimit} disabled={Boolean(busy)} file={chosen} onFile={file => {
+              setChosen(file);
+              void run("import", selectedMonth, file);
+            }} />
         </li>
         <li className={styles.line}>
-          <strong>勤怠</strong><span>KING OF TIME　{monthLabel(data.month)}（{timestamp(data.current?.attendance_at)}）</span>
+          <strong>勤怠</strong><span>KING OF TIME　{monthLabel(selectedMonth)}（{timestamp(data.current?.attendance_at)}）</span>
           <button type="button" disabled={Boolean(busy)} onClick={() => void run("attendance")}>{controls.attendance}</button>
         </li>
         {(data.current?.attendance_at || blocked || paidLeave.size > 0) && <li>
@@ -223,18 +277,19 @@ export default function MonthlyPayroll({ select }: TabProps) {
         </li>}
         <li className={styles.line}>
           <strong>計算</strong><span>{timestamp(data.current?.calculated_at)}
-            {data.current?.calculated_at && data.current.needs_calculation && "（入力更新あり・再計算待ち）"}</span>
+            {data.current?.needs_calculation && "（計算し直してください）"}</span>
           <button type="button" disabled={Boolean(busy || blocked || !data.latest || !data.current?.attendance_at || !data.startingPointsReady)}
             onClick={() => void run("calculate")}>{controls.calculate}</button>
-        </li>
+        </li></>}
       </ol>}
-      <div className={`${styles.table} ${styles.monthlyTable}`}>
+    </>}
+    {data && selectedMonth && calculatedAt && <div className={`${styles.table} ${styles.monthlyTable}`}>
+        {history && <h2 className={styles.historyHeading}>{monthLabel(selectedMonth)}の給与計算結果</h2>}
         <DataTable rows={data.results} columns={resultColumns} rowKey={row => row.employee_id} searchable={false}
           defaultSort={{ id: "name", direction: "asc" }}
           emptyText="給与計算の結果がありません。"
-          onRowClick={data.manager ? result => setEditor({ result }) : undefined} />
-      </div>
-    </>}
+          rowClickable={() => !busy} onRowClick={data.manager ? result => setEditor({ result }) : undefined} />
+      </div>}
     {editor && "baseline" in editor && <Modal title={editor.baseline.name + "の出発点"} className={styles.modal}
       onClose={() => setEditor(null)} dismissible={!busy}
       actions={<button className={styles.primary} form="monthly-baseline" type="submit" disabled={Boolean(busy)}>保存</button>}>
@@ -250,7 +305,7 @@ export default function MonthlyPayroll({ select }: TabProps) {
         <label>クローザーの回数<select name="closerCount" defaultValue={editor.baseline.state.closerCount}>
           <option value="0">経験なし</option><option value="1">はじめて</option><option value="2">2回目以降</option>
         </select></label>
-        <label>今のクローザーの始まりの月<input type="month" name="closerSince" max={data?.month.slice(0, 7)}
+        <label>今のクローザーの始まりの月<input type="month" name="closerSince" max={selectedMonth?.slice(0, 7)}
           defaultValue={editor.baseline.state.closerSince?.slice(0, 7)} /></label>
         <label>研修の累計時間<input required type="number" min="0" step="any" name="trainingHours" defaultValue={editor.baseline.state.trainingHours} /></label>
         <label><span><input type="checkbox" name="training" defaultChecked={editor.baseline.state.training} /> 研修中</span></label>

@@ -5,12 +5,14 @@ import { calculateJissekiSheet } from "@/app/system/kanri/_lib/calc/jisseki-shee
 import type { KanriPointMaster } from "@/app/system/kanri/_lib/calc/kanri-sheet";
 import { missingKanriProducts } from "@/app/system/kanri/_lib/soil-points";
 import { roles, type ImportedPerson, type Role } from ".";
+import { onPayrollRoster, type PayrollRosterStatus } from "./roster";
 
 const customerSheet = "【入力】Kintone";
 const creditSheet = "クレジットカード";
 const rankingSheet = "【入力】アポラン";
 const fieldSheet = "【入力】訪問販売";
 const roleSheet = "役職一覧";
+
 export const missingRoles = "役職一覧のシートがありません（出発点の役職で計算します）";
 
 function value(cell: Cell) {
@@ -94,7 +96,7 @@ function sourceRows(sheet: Worksheet, source: "kintone_customer" | "credit_card"
 }
 
 export async function readClosingWorkbook(bytes: Buffer, month: string,
-  employees: { employee_id: string; name: string }[], points: KanriPointMaster[]) {
+  employees: ({ employee_id: string; name: string } & PayrollRosterStatus)[], points: KanriPointMaster[]) {
   const book = new ExcelJS.Workbook();
   await book.xlsx.load(bytes as unknown as ExcelJS.Buffer);
   const required = (name: string) => {
@@ -115,6 +117,7 @@ export async function readClosingWorkbook(bytes: Buffer, month: string,
   const counts: Record<string, number> = { [customerSheet]: customer.length, [creditSheet]: credit.length, [rankingSheet]: 0, [fieldSheet]: 0, [roleSheet]: 0 };
   const roster = new Map<string, string | null>();
   for (const employee of employees) {
+    if (!onPayrollRoster(employee, start)) continue;
     const key = normalizeName(employee.name);
     roster.set(key, roster.has(key) ? null : employee.employee_id);
   }

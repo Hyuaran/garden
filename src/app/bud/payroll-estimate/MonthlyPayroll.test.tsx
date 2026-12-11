@@ -1,13 +1,18 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import MonthlyPayroll from "./MonthlyPayroll";
+import PayrollEstimate from "./PayrollEstimate";
+import { renderWithInitialUrl } from "@/lib/ui/initial-url.test-helper";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/bud/payroll-estimate",
   useSearchParams: () => new URLSearchParams(),
 }));
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
+});
 
 it("確認事項の表と画面上部の警告を出し、取り込み直すと出発点と計算を押せる", async () => {
   const month = "2026-11-01";
@@ -47,4 +52,63 @@ it("確認事項の表と画面上部の警告を出し、取り込み直すと�
   expect(fetcher).toHaveBeenCalledTimes(3);
   expect(screen.getByRole("button", { name: "出発点を見る" })).toBeEnabled();
   expect(screen.getByRole("button", { name: "計算する" })).toBeEnabled();
+});
+
+const month = "2026-11-01";
+const calculatedAt = "2026-12-11T08:40:00Z";
+const result = { employee_id: "EMP-1", values: { name: "試験 太郎", wage: 1500, points: 12.3, marks: [] } };
+const monthly = { month, months: [month], manager: true, results: [result] };
+
+it("読み込み中は表示を1か所に置き、未計算の月は手順だけを出す", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json(monthly)));
+  render(<MonthlyPayroll select={() => {}} />);
+  expect(screen.getAllByRole("status")).toHaveLength(1);
+  expect(screen.queryByRole("table")).toBeNull();
+  await screen.findByRole("button", { name: "計算する" });
+  expect(screen.queryByRole("table")).toBeNull();
+  expect(screen.queryByText("給与計算の結果がありません。")).toBeNull();
+  expect(screen.getByRole("button", { name: "管理表をアップロード" })).toBeVisible();
+});
+
+it.each([false, true])("計算済みの月に結果を出し、再計算の要否で手順を開閉する（再計算 %s）", async needs_calculation => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+    ...monthly, current: { calculated_at: calculatedAt, needs_calculation },
+  })));
+  render(<MonthlyPayroll select={() => {}} />);
+  expect(await screen.findByRole("cell", { name: result.values.name })).toBeVisible();
+  if (needs_calculation) {
+    expect(screen.getByText(/計算し直してください/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "計算する" })).toBeVisible();
+  } else {
+    expect(screen.queryByRole("button", { name: "計算する" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "開く" }));
+    expect(screen.getByRole("button", { name: "計算する" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "たたむ" }));
+    expect(screen.queryByRole("button", { name: "計算する" })).toBeNull();
+    expect(screen.getByRole("table")).toBeVisible();
+  }
+});
+
+it("過去の給与計算タブで年月を選ぶと、その月の結果を一覧の下に表示する", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (!url.includes("history=1")) return Response.json(monthly);
+    const history = [{ month, headcount: 1, points: 12.3, wage: 1500, calculated_at: calculatedAt }];
+    return Response.json(url.includes("month=")
+      ? { history, month, manager: true, calculated_at: calculatedAt, results: [result] }
+      : { history, month: null, manager: true, results: [] });
+  }));
+  window.history.replaceState(null, "", "/bud/payroll-estimate");
+  renderWithInitialUrl(<PayrollEstimate />);
+  await screen.findByRole("button", { name: "計算する" });
+  expect(screen.getAllByRole("tab").map(tab => tab.textContent))
+    .toEqual(["給与計算", "過去の給与計算", "管理表の試算", "人事制度"]);
+  fireEvent.click(screen.getByRole("tab", { name: "過去の給与計算" }));
+  const cell = await screen.findByRole("cell", { name: "2026年11月" });
+  expect(screen.getAllByRole("table")).toHaveLength(1);
+  expect(within(cell.closest("tr")!).getByRole("cell", { name: "1,500円" })).toBeVisible();
+  fireEvent.click(cell);
+  expect(await screen.findByRole("heading", { name: "2026年11月の給与計算結果" })).toBeVisible();
+  const [, details] = screen.getAllByRole("table");
+  expect(within(details).getByRole("columnheader", { name: /トス効率/ })).toBeVisible();
+  expect(within(details).getByRole("cell", { name: result.values.name })).toBeVisible();
 });

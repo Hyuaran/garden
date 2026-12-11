@@ -33,7 +33,8 @@ afterEach(() => {
 
 it("switches tabs, defaults to the effective edition, and renders all nine grades and six ranks", async () => {
   const fetcher = setup(false, false, false);
-  await screen.findByText("給与計算の結果がありません。");
+  await screen.findByRole("combobox", { name: "実績月" });
+  expect(screen.queryByRole("table")).toBeNull();
   expect(screen.getByRole("tab", { name: "給与計算" })).toHaveAttribute("aria-selected", "true");
   fireEvent.click(screen.getByRole("tab", { name: "人事制度" }));
   expect(window.location.search).toBe("?tab=policy");
