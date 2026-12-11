@@ -128,7 +128,7 @@ it("月末21時で締め、前月との差を出し、画面の月は月末ま�
   ];
   expect(await (await cron("?dryRun=1")).json()).toEqual({
     kind: "monthly", dryRun: true,
-    chatworkText: "[info][title]シフト変更・欠勤の集計（2026年12月）[/title]＜その他＞\n山田　変更 2回（出勤を追加 1・時間の変更 1）\n合計：変更 2回・欠勤 0回\n前の月と比べて：変更 +1回・欠勤 −1回[/info]",
+    chatworkText: "[info][title]シフト変更・欠勤の集計（2026年12月）[/title]＜その他＞\n山田　変更 2回（出勤を追加 1・時間の変更 1）\n合計：変更 2回・欠勤 0回[/info]",
   });
   const response = await readScreenReport(new Request("http://local/?kind=monthly&date=2026-12-01"));
   expect((await response.json()).total).toEqual({ changes: 3, absences: 1, additions: 1, timeChanges: 1 });
@@ -150,7 +150,7 @@ it("並行実行でも同じ週には一度だけ送信し、試し送信の宛�
 
 it("月次の0件でも前月との差を表示する", async () => {
   const result = await (await cron("?kind=monthly&date=2026-02-28&dryRun=1")).json();
-  expect(result.chatworkText).toContain("この期間のシフト変更はありませんでした。\n前の月と比べて：変更 0回・欠勤 0回[/info]");
+  expect(result.chatworkText).toContain("この期間のシフト変更はありませんでした。[/info]");
 });
 
 it("認証のない実行、存在しない日付、宛先を指定しない手動送信を拒む", async () => {

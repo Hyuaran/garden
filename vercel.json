@@ -44,6 +44,8 @@
     { "path": "/api/cron/line-contract-notice", "schedule": "0 5 * * *" },
     { "path": "/api/cron/shift-auto-notice", "schedule": "0 1 * * *" },
     { "path": "/api/cron/shift-auto-notice", "schedule": "0 12 15 * *" },
+    { "path": "/api/cron/shift-change-report", "schedule": "0 1 * * 1" },
+    { "path": "/api/cron/shift-change-report", "schedule": "0 12 28-31 * *" },
     { "path": "/api/cron/line-tomorrow-shift", "schedule": "0 1 * * *" }
   ]
 }

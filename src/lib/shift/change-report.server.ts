@@ -71,11 +71,7 @@ export async function readChangeReport(
   return { rows, total };
 }
 
-function signed(count: number) {
-  return count > 0 ? "+" + count : count < 0 ? "−" + Math.abs(count) : "0";
-}
-
-export function changeReportText(label: string, report: ChangeReport, previous?: ReportCounts) {
+export function changeReportText(label: string, report: ChangeReport) {
   const lines: string[] = [];
   let team = "";
   for (const row of report.rows) {
@@ -92,9 +88,6 @@ export function changeReportText(label: string, report: ChangeReport, previous?:
   }
   const { changes, absences } = report.total;
   lines.push(lines.length ? `合計：変更 ${changes}回・欠勤 ${absences}回` : emptyReportText);
-  if (previous) {
-    lines.push(`前の月と比べて：変更 ${signed(changes - previous.changes)}回・欠勤 ${signed(absences - previous.absences)}回`);
-  }
   return `[info][title]シフト変更・欠勤の集計（${label}）[/title]${lines.join("\n")}[/info]`;
 }
 
@@ -108,16 +101,13 @@ export async function runShiftChangeReport({ kind, now, dryRun, test }: {
   const date = tokyoDate(now);
   const monthly = kind === "monthly";
   const period = reportPeriod(monthly ? date : moveReportDate(date, kind, -1), kind);
-  const prior = reportPeriod(moveReportDate(period.start, "monthly", -1), "monthly");
   const cutoff = monthly && now > monthClose(period) ? monthClose(period) : now;
-  const [report, previous] = await Promise.all([
-    readChangeReport(period, monthly ? cutoff : undefined),
-    monthly ? readChangeReport(prior, monthClose(prior)) : undefined,
-  ]);
+  // 前の月との比べは、誰の増減か分からないので出さない（12/11 東海林さん）。
+  const report = await readChangeReport(period, monthly ? cutoff : undefined);
   const label = monthly
     ? `${period.start.slice(0, 4)}年${Number(period.start.slice(5, 7))}月`
     : `${shortReportDate(period.start)}〜${shortReportDate(period.last)}`;
-  const chatworkText = changeReportText(label, report, previous?.total);
+  const chatworkText = changeReportText(label, report);
   if (dryRun) return { kind, chatworkText, dryRun: true };
 
   const key = `report/${period.start}${test ? "/test" : ""}`;
