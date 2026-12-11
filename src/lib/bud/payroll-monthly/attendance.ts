@@ -7,7 +7,14 @@ type Working = Pick<KotDailyWorking, "employeeKey" | "employeeCode" | "workMinut
   workingMinutes?: number;
   totalWorkingMinutes?: number;
   currentWorkingTime?: number;
+  // KING OF TIME の日別勤怠の実際の項目（分）。労働分＝所定＋所定外＋残業（Root の月次取り込みと同じ足し方）。
+  assigned?: number;
+  unassigned?: number;
+  overtime?: number;
 };
+const kotMinutes = (row: Working) =>
+  [row.assigned, row.unassigned, row.overtime].some(value => typeof value === "number")
+    ? (row.assigned ?? 0) + (row.unassigned ?? 0) + (row.overtime ?? 0) : undefined;
 type Roster = { employee_id: string; name: string; kot_employee_id: string | null };
 
 export async function readMonthlyAttendance(month: string, people: Roster[], unit: number,
@@ -47,7 +54,7 @@ export async function readMonthlyAttendance(month: string, people: Roster[], uni
         }
         if (seen.has(employee.employee_id)) throw new Error(`${date} の勤怠が重複しています：${employee.name}`);
         seen.add(employee.employee_id);
-        const minutes = row.workMinutes ?? row.totalWorkMinutes ?? row.workingMinutes ?? row.totalWorkingMinutes ?? row.currentWorkingTime;
+        const minutes = row.workMinutes ?? kotMinutes(row) ?? row.totalWorkMinutes ?? row.workingMinutes ?? row.totalWorkingMinutes ?? row.currentWorkingTime ?? 0;
         if (typeof minutes !== "number" || !Number.isInteger(minutes) || minutes < 0) {
           throw new Error(`${date} の労働分を確認できません：${employee.name}`);
         }
